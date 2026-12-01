@@ -145,3 +145,17 @@ When close-up gauges, pocket watches, vernier dials, or calipers appear in foreg
 3. **Sub-Millimeter 3D Applied Hardware**: Real 3D faceted baton indices (`InstancedMesh`), sculpted `ExtrudeGeometry` Breguet/Dauphine hands with counterweights and turned brass central collet, spinning open-heart balance wheel & ruby jewel, miniature slotted brass screws, stationary ruby-hairline vernier bracket + micrometer tangent worm-screw.
 4. **True Curved Dark AR-Coated Sapphire Dome (`makeDomedCrystal`)**: `SphereGeometry` spherical cap with **`color: 0x0b1624`, `opacity: 0.12–0.14`, `roughness: 0.02`, `clearcoat: 1.0`**. Never use white/pale tint (`0xe8f4ff`, `opacity > 0.20`), which creates a milky veil over dark enamel dials!
 5. **Optional External DCC Escalation (when > 5 MB budget is allowed)**: Model hero mechanical cages in Blender/Plasticity → bake 2K–4K normal/AO/roughness maps → export Draco-compressed `.glb` + KTX2/BasisU textures via `GLTFLoader`.
+
+
+---
+
+## Geological Photorealism: Alpine Fjord Mountains, Volcanic Sea-Islands & Cleaved Rocks (V10 Standard)
+
+Never build mountains from coarse vertex-colored noise cones or sea islands from squashed spheres:
+- **Alpine Fjord Mountains (`ctx.createPhotorealFjordRange`)**: `240 × 200` mesh using **domain-warped 6-octave ridged multifractal noise + glacial erosion gullies + distant closing alpine range** (eliminating empty horizon gaps), paired with a **per-pixel analytical finite-difference micro-normal shader** (Lofoten gneiss strata, vertical frost fissures, sharp slope-driven snow ledges, blue glacial ice veins, live aurora bounce & shoreline mist).
+- **Coastal Volcanic Sea-Islands (`ctx.createPhotorealSeaIsland`)**: `160 × 160` terraced basalt headland/sea-stack terrain with optional flat crown plateau (`plateauRadius`) for lighthouses, plus a **4-zone per-pixel coastal geology shader**:
+  1. Glossy wet obsidian tidal splash zone (`specPow = 128`) + animated surging white breaking surf foam lace;
+  2. Olive-charcoal barnacle spray shelf;
+  3. Stratified vertical columnar basalt cliffs with crevice AO;
+  4. Wind-swept Faroe-Islands moss & heather turf crown + exponential dusk horizon haze.
+- **Cleaved Granite Outcrops (`ctx.createMossyBoulder`)**: `IcosahedronGeometry(1, 5)` sculpted by 5 deterministic fracture cleavage planes + finite-difference rock-strata micro-normals & wet tidal skirts (zero blurry potatoes).

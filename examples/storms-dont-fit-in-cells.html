@@ -2072,26 +2072,46 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       };
     }
 
-    // 3. HIGH-SUBDIVISION MOSSY GRANITE BOULDER BUILDER (Fragment Micro-Normals + Lichen/Moss!)
+    // 3. GEOLOGICAL CLEAVED MOSSY GRANITE OUTCROP BUILDER (High-Subdiv Cleavage + Per-Pixel Finite-Diff Stratified Micro-Normals + Wet Base!)
     function createMossyBoulder(radius = 0.6, seed = 11, sunDir = new THREE.Vector3(0.45, 0.3, -0.84).normalize()) {
-      const geo = new THREE.IcosahedronGeometry(1.0, 4);
+      const geo = new THREE.IcosahedronGeometry(1.0, 5);
       const pos = geo.attributes.position;
       const v = new THREE.Vector3();
       const ox = seed * 3.7, oz = seed * 5.3;
+
+      // 5 deterministic fracture cleavage planes to carve crisp angular rock facets (ZERO soft blobby potatoes!)
+      const planes = [];
+      for (let p = 0; p < 5; p++) {
+        const a = seed * 1.9 + p * 1.28;
+        const b = 0.25 + ((seed * 7 + p * 3) % 5) * 0.14;
+        planes.push({
+          n: new THREE.Vector3(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)).normalize(),
+          d: 0.54 + ((seed + p * 5) % 4) * 0.08
+        });
+      }
+
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i).normalize();
-        const n = 1.0
-          + 0.16 * Math.sin(v.x * 3.1 + ox) * Math.sin(v.y * 2.7 + oz)
-          + 0.10 * Math.sin(v.z * 4.3 + ox)
-          + 0.04 * Math.sin(v.x * 11.0 + oz) * Math.sin(v.z * 9.0 + v.y * 7.0);
-        const flat = Math.max(0.0, v.dot(new THREE.Vector3(Math.cos(ox), 0.45, Math.sin(ox)).normalize()) - 0.58) * 0.45;
-        v.multiplyScalar((n - flat) * radius);
-        pos.setXYZ(i, v.x, v.y * 0.68, v.z);
+        // Multi-octave ridged granite fracture displacement + horizontal sedimentary benching
+        const r1 = 1.0 - Math.abs(Math.sin(v.x * 3.6 + ox) * Math.cos(v.z * 3.2 + oz));
+        const r2 = 1.0 - Math.abs(Math.sin(v.y * 7.8 + v.x * 2.4 + oz));
+        const r3 = Math.sin(v.x * 13.0 + oz) * Math.cos(v.z * 11.5 - v.y * 9.0);
+        let rad = 0.84 + 0.20 * r1 * r1 + 0.09 * r2 + 0.032 * r3;
+        // Apply angular rock cleavage planes
+        for (let p = 0; p < planes.length; p++) {
+          const over = v.dot(planes[p].n) - planes[p].d;
+          if (over > 0) rad -= over * 0.58;
+        }
+        v.multiplyScalar(Math.max(0.42, rad) * radius);
+        pos.setXYZ(i, v.x, v.y * 0.72, v.z);
       }
       geo.computeVertexNormals();
 
       const mat = new THREE.ShaderMaterial({
-        uniforms: { uSunDir: { value: sunDir.clone().normalize() } },
+        uniforms: {
+          uSunDir: { value: sunDir.clone().normalize() },
+          uSeaLevel: { value: 0.0 }
+        },
         vertexShader: `
           varying vec3 vObj, vWorldN, vWorldP;
           void main() {
@@ -2105,20 +2125,59 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         fragmentShader: `
           precision highp float;
           uniform vec3 uSunDir;
+          uniform float uSeaLevel;
           varying vec3 vObj, vWorldN, vWorldP;
           ${GLSL_COMMON}
+          float rockRelief(vec3 p) {
+            // Stratified horizontal stone bedding + diagonal basalt fractures + fine crystalline grain
+            float strata = sin(p.y * 14.5 + fbm(p.xz * 2.8) * 3.6) * 0.5 + 0.5;
+            float crack  = 1.0 - abs(fbm(p.xz * 5.2 + vec2(p.y * 3.4, -p.y * 2.1)) * 2.0 - 1.0);
+            float micro  = fbm(p.xz * 18.0 + p.y * 11.0);
+            return strata * 0.34 + pow(crack, 2.2) * 0.44 + micro * 0.22;
+          }
           void main() {
-            vec2 q = vObj.xz * 3.2 + vObj.y * 2.1;
-            float a = fbm(q * 1.4), b = fbm(q * 4.8 + 3.1), c = vnoise(q * 18.0);
-            vec3 N = normalize(vWorldN + vec3(vnoise(q * 9.0) - 0.5, (c - 0.5) * 0.4, vnoise(q * 9.0 + 7.3) - 0.5) * 0.55);
-            vec3 rock = mix(vec3(0.042, 0.040, 0.038), vec3(0.14, 0.132, 0.122), a * 0.6 + b * 0.4);
-            // Natural olive moss & golden lichen on sun-facing upper rock surfaces
-            float moss = smoothstep(0.45, 0.78, N.y + (b - 0.5) * 0.45) * smoothstep(0.42, 0.68, a);
-            vec3 alb = mix(rock, vec3(0.08, 0.135, 0.048), moss * 0.78);
+            vec3 p = vWorldP * 1.45;
+            float h0 = rockRelief(p);
+            float e = 0.035;
+            vec3 grad = vec3(
+              rockRelief(p + vec3(e, 0.0, 0.0)) - h0,
+              rockRelief(p + vec3(0.0, e, 0.0)) - h0,
+              rockRelief(p + vec3(0.0, 0.0, e)) - h0
+            ) / e;
+            vec3 N = normalize(vWorldN - grad * 0.16);
+            vec3 V = normalize(cameraPosition - vWorldP);
             vec3 L = normalize(uSunDir);
+
+            // Crevice occlusion inside rock fractures + dark wet tidal skirt near sea level!
+            float creviceAO = smoothstep(0.18, 0.72, h0);
+            float wetZone = 1.0 - smoothstep(uSeaLevel + 0.05, uSeaLevel + 0.65, vWorldP.y + (h0 - 0.5) * 0.25);
+
+            vec3 darkSlate  = vec3(0.022, 0.026, 0.032);
+            vec3 warmGranite = vec3(0.125, 0.118, 0.108);
+            vec3 ochreVein  = vec3(0.185, 0.145, 0.095);
+            vec3 rock = mix(darkSlate, warmGranite, smoothstep(0.22, 0.78, h0));
+            rock = mix(rock, ochreVein, smoothstep(0.68, 0.92, fbm(p.xz * 4.5 + p.y * 2.5)) * 0.45);
+            // Wet tidal rocks darken sharply and turn glossy!
+            rock *= mix(1.0, 0.36, wetZone);
+
+            // Crisp emerald-olive moss & golden coastal lichen on upper dry rock shelves!
+            float dryMask = smoothstep(uSeaLevel + 0.45, uSeaLevel + 1.05, vWorldP.y);
+            float mossNoise = fbm(vWorldP.xz * 4.6 + vec2(vWorldP.y * 1.8));
+            float moss = smoothstep(0.54, 0.76, N.y + (mossNoise - 0.5) * 0.38) * smoothstep(0.38, 0.65, mossNoise) * dryMask;
+            vec3 mossCol = mix(vec3(0.048, 0.098, 0.028), vec3(0.145, 0.165, 0.048), fbm(vWorldP.xz * 12.0));
+            vec3 alb = mix(rock, mossCol, moss * 0.85) * (0.42 + 0.58 * creviceAO);
+
             float ndl = max(dot(N, L), 0.0);
-            vec3 amb = mix(vec3(0.03, 0.04, 0.05), vec3(0.16, 0.22, 0.28), N.y * 0.5 + 0.5);
-            vec3 col = alb * (vec3(2.2, 1.55, 0.85) * ndl + amb);
+            vec3 H = normalize(L + V);
+            float specPow = mix(32.0, 110.0, wetZone);
+            float specGain = mix(0.12, 0.92, wetZone) * (1.0 - moss * 0.85);
+            float spec = pow(max(dot(N, H), 0.0), specPow) * specGain;
+            float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0) * (0.14 + 0.55 * wetZone);
+
+            vec3 skyAmb = mix(vec3(0.03, 0.045, 0.06), vec3(0.19, 0.25, 0.34), N.y * 0.5 + 0.5);
+            vec3 col = alb * (vec3(2.35, 1.62, 0.88) * ndl + skyAmb * 0.92)
+                     + vec3(1.8, 1.35, 0.92) * spec
+                     + vec3(0.55, 0.62, 0.75) * fres * 0.35;
             gl_FragColor = vec4(col, 1.0);
           }
         `
@@ -2128,7 +2187,392 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       return m;
     }
 
-    return { createPhysicalOcean, createPhysicalMeadow, createMossyBoulder };
+    // 4. PHOTOREALISTIC NORTH-ATLANTIC / VOLCANIC SEA-ISLAND & SEA-STACK ENGINE (160x160 Eroded Basalt Cliffs + 4-Zone Coastal Geology + Animated Surf Foam!)
+    function createPhotorealSeaIsland({
+      radius = 7.2,
+      height = 3.6,
+      plateauRadius = 0.0,
+      plateauHeight = 2.4,
+      seed = 17.3,
+      seaLevel = 0.0,
+      segments = 156,
+      sunDir = new THREE.Vector3(0.26, 0.088, -0.962).normalize(),
+      hazeColor = new THREE.Color(0x3a3242),
+      hazeDensity = 0.0085,
+      asymmetry = 1.0
+    } = {}) {
+      function iHash(ix, iz) {
+        const n = Math.sin(ix * 127.1 + iz * 311.7 + seed * 74.7) * 43758.5453123;
+        return n - Math.floor(n);
+      }
+      function iNoise(x, z) {
+        const ix = Math.floor(x), iz = Math.floor(z);
+        let fx = x - ix, fz = z - iz;
+        fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+        const a = iHash(ix, iz), b = iHash(ix + 1, iz), c = iHash(ix, iz + 1), d = iHash(ix + 1, iz + 1);
+        return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
+      }
+      function ridgedEroded(x, z) {
+        let sum = 0, amp = 0.56, freq = 1.0, weight = 1.0;
+        for (let i = 0; i < 6; i++) {
+          const n = 1.0 - Math.abs(iNoise(x * freq + i * 4.3, z * freq - i * 3.1) * 2.0 - 1.0);
+          const sq = n * n * weight;
+          weight = Math.min(1.0, Math.max(0.25, sq * 1.8));
+          sum += sq * amp;
+          // Slight domain rotation between octaves removes axis grid artifacts
+          const nx = x * 0.8 - z * 0.6;
+          const nz = x * 0.6 + z * 0.8;
+          x = nx; z = nz;
+          freq *= 2.07; amp *= 0.50;
+        }
+        return sum;
+      }
+
+      function islandHeight(lx, lz) {
+        // Domain-warped organic archipelago outline (non-circular rocky promontories & coves!)
+        const wx = lx + (iNoise(lx * 0.35 + 1.4, lz * 0.35 - 2.1) - 0.5) * radius * 0.42;
+        const wz = lz * asymmetry + (iNoise(lx * 0.35 - 3.7, lz * 0.35 + 4.2) - 0.5) * radius * 0.42;
+        const rNorm = Math.hypot(wx, wz) / radius;
+        if (rNorm >= 1.22) return -1.8;
+
+        // Steep wave-cut coastal cliff profile with terraced Faroe-Islands basalt ledges (natural monumental peaks, never needle spikes!)
+        const mask = Math.pow(Math.max(0, 1.0 - rNorm * rNorm), 1.15);
+        const ridge = Math.pow(Math.max(0.001, ridgedEroded(wx * (1.75 / radius), wz * (1.75 / radius))), 0.82);
+        // Secondary jutting sea-stack buttresses along shoreline
+        const ang = Math.atan2(wz, wx);
+        const buttress = 0.82 + 0.24 * Math.sin(ang * 3.0 + seed) + 0.14 * Math.cos(ang * 5.0 - seed * 1.7);
+        let h = mask * height * (0.52 + 0.68 * ridge) * buttress;
+        // Volcanic basalt benching (stepped cliff terraces!)
+        const stepSize = Math.max(0.42, height * 0.15);
+        const terraced = Math.floor(h / stepSize) * stepSize + Math.pow((h % stepSize) / stepSize, 0.52) * stepSize;
+        h = h * 0.52 + terraced * 0.48;
+
+        // Optional flat natural crown plateau to seat a coastal lighthouse cleanly without floating!
+        if (plateauRadius > 0) {
+          const pr = Math.hypot(lx, lz);
+          const pBlend = 1.0 - Math.min(1.0, Math.max(0.0, (pr - plateauRadius * 0.72) / (plateauRadius * 0.85)));
+          const smoothP = pBlend * pBlend * (3 - 2 * pBlend);
+          h = h * (1.0 - smoothP) + (plateauHeight + (ridge - 0.5) * 0.18) * smoothP;
+        }
+        return h - 1.35 * Math.min(1.0, Math.pow(Math.max(0, rNorm - 0.74) / 0.32, 1.5)) - 0.28;
+      }
+
+      const span = radius * 2.45;
+      const geo = new THREE.PlaneGeometry(span, span, segments, segments);
+      geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        pos.setY(i, islandHeight(pos.getX(i), pos.getZ(i)));
+      }
+      geo.computeVertexNormals();
+
+      const uniforms = {
+        uTime: { value: 0 },
+        uSeaLevel: { value: seaLevel },
+        uSunDir: { value: sunDir.clone().normalize() },
+        uHazeCol: { value: hazeColor.clone() },
+        uHazeDens: { value: hazeDensity }
+      };
+
+      const mat = new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader: `
+          varying vec3 vWPos, vWNorm;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWPos = wp.xyz;
+            vWNorm = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          precision highp float;
+          varying vec3 vWPos, vWNorm;
+          uniform float uTime, uSeaLevel, uHazeDens;
+          uniform vec3 uSunDir, uHazeCol;
+          ${GLSL_COMMON}
+
+          float cliffRelief(vec3 p) {
+            // Horizontal volcanic lava strata + sharp vertical columnar basalt joints + coastal scree grain
+            float warp = fbm(p.xz * 0.65) * 2.4;
+            float strata = sin(p.y * 6.8 + warp) * 0.5 + 0.5;
+            float columns = 1.0 - abs(sin(p.x * 4.4 + p.z * 3.1 + fbm(p.xz * 1.4) * 2.2));
+            float crags = 1.0 - abs(fbm(p.xz * 2.6 + vec2(p.y * 1.6, -p.y * 1.2)) * 2.0 - 1.0);
+            float grain = fbm(p.xz * 11.5 + p.y * 7.5);
+            return strata * 0.30 + pow(columns, 1.8) * 0.24 + pow(crags, 2.0) * 0.28 + grain * 0.18;
+          }
+
+          void main() {
+            vec3 p = vWPos * 0.72;
+            float h0 = cliffRelief(p);
+            float e = 0.045;
+            vec3 grad = vec3(
+              cliffRelief(p + vec3(e, 0.0, 0.0)) - h0,
+              cliffRelief(p + vec3(0.0, e, 0.0)) - h0,
+              cliffRelief(p + vec3(0.0, 0.0, e)) - h0
+            ) / e;
+            vec3 N = normalize(vWNorm - grad * 0.18);
+            vec3 toCam = cameraPosition - vWPos;
+            float camDist = length(toCam);
+            vec3 V = toCam / max(camDist, 1e-4);
+            vec3 L = normalize(uSunDir);
+
+            float hRel = vWPos.y - uSeaLevel;
+            float creviceAO = 0.38 + 0.62 * smoothstep(0.16, 0.76, h0);
+
+            // 4-Zone Coastal Geology: Wet Glossy Tidal Basalt -> Barnacle Spray Shelf -> Stratified Cliffs -> Faroe Moss Turf Crown!
+            float wetZone = 1.0 - smoothstep(0.10, 1.05, hRel + (h0 - 0.5) * 0.42);
+            float sprayZone = (1.0 - smoothstep(0.85, 1.75, hRel)) * (1.0 - wetZone);
+
+            vec3 basaltDark  = vec3(0.018, 0.022, 0.029);
+            vec3 basaltMid   = vec3(0.072, 0.076, 0.086);
+            vec3 graniteWarm = vec3(0.145, 0.132, 0.118);
+            vec3 rock = mix(basaltDark, basaltMid, smoothstep(0.18, 0.65, h0));
+            rock = mix(rock, graniteWarm, smoothstep(0.55, 0.88, fbm(vWPos.xz * 0.9 + vWPos.y * 0.6)) * 0.55);
+            // Wet tidal rock darkens deeply & barnacle belt adds olive-gray mineral crust
+            rock = mix(rock, rock * vec3(0.76, 0.84, 0.74), sprayZone * 0.55);
+            rock *= mix(1.0, 0.34, wetZone);
+
+            // Lush wind-swept Faroe-Islands emerald-olive turf & golden heather on upper cliff terraces!
+            float turfN = fbm(vWPos.xz * 1.45 + 2.3);
+            float turfDetail = fbm(vWPos.xz * 6.5);
+            float turfMask = smoothstep(0.56, 0.75, N.y + (turfN - 0.5) * 0.32) * smoothstep(1.05, 1.85, hRel);
+            vec3 turfCol = mix(vec3(0.032, 0.076, 0.028), vec3(0.118, 0.138, 0.044), turfDetail);
+            vec3 alb = mix(rock, turfCol, turfMask * 0.92) * creviceAO;
+
+            // Animated lacy white breaking coastal surf foam surging up wet tidal rock base!
+            float surge = 0.24 * sin(uTime * 1.75 + vWPos.x * 0.55 + vWPos.z * 0.48) + 0.14 * cos(uTime * 2.4 - vWPos.x * 0.9);
+            float foamLace = fbm(vWPos.xz * 3.8 + vec2(uTime * 0.22, -uTime * 0.18));
+            float surfBand = (1.0 - smoothstep(-0.18, 0.52 + surge, hRel)) * smoothstep(0.36, 0.66, foamLace + (0.28 - hRel) * 0.65);
+
+            // Golden sunset directional lighting + warm specular reflection on wet black tidal rock + dusk sky fill!
+            float ndl = max(dot(N, L), 0.0);
+            vec3 H = normalize(L + V);
+            float spec = pow(max(dot(N, H), 0.0), mix(28.0, 128.0, wetZone)) * mix(0.10, 1.35, wetZone) * (1.0 - turfMask * 0.9);
+            float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0) * (0.12 + 0.68 * wetZone);
+
+            vec3 sunLightCol = vec3(2.65, 1.52, 0.72);
+            vec3 skyFillCol  = mix(vec3(0.035, 0.048, 0.072), vec3(0.24, 0.24, 0.34), N.y * 0.5 + 0.5);
+            vec3 col = alb * (sunLightCol * ndl + skyFillCol * 0.88)
+                     + vec3(2.4, 1.48, 0.82) * spec
+                     + vec3(0.55, 0.52, 0.68) * fres * 0.42;
+            col = mix(col, vec3(0.92, 0.88, 0.84) * (0.72 + 0.35 * ndl), clamp(surfBand, 0.0, 0.92));
+
+            // Exponential coastal dusk atmospheric perspective for far horizon islets!
+            float fogAmt = 1.0 - exp(-camDist * uHazeDens);
+            col = mix(col, uHazeCol, clamp(fogAmt, 0.0, 0.88));
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return {
+        mesh,
+        uniforms,
+        heightAt: islandHeight,
+        update(t, sunVec) {
+          uniforms.uTime.value = t;
+          if (sunVec) uniforms.uSunDir.value.copy(sunVec).normalize();
+        }
+      };
+    }
+
+    // 5. PHOTOREALISTIC NORWEGIAN LOFOTEN GLACIAL FJORD MOUNTAIN RANGE (240x200 Ridged Hydraulic-Erosion Alpine Peaks + Per-Pixel Granite/Glacier/Snow/Aurora Shader!)
+    function createPhotorealFjordRange({
+      width = 88,
+      depth = 84,
+      segX = 240,
+      segZ = 200,
+      offsetZ = -20
+    } = {}) {
+      function fHash(ix, iz) {
+        const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453123;
+        return n - Math.floor(n);
+      }
+      function fNoise(x, z) {
+        const ix = Math.floor(x), iz = Math.floor(z);
+        let fx = x - ix, fz = z - iz;
+        fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
+        const a = fHash(ix, iz), b = fHash(ix + 1, iz), c = fHash(ix, iz + 1), d = fHash(ix + 1, iz + 1);
+        return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
+      }
+      // Domain-warped 6-octave ridged multifractal alpine noise with simulated glacial erosion gullies!
+      function alpineRidged(x, z) {
+        const wx = x + (fNoise(x * 0.45 + 2.1, z * 0.45 - 1.3) - 0.5) * 1.9;
+        const wz = z + (fNoise(x * 0.45 - 3.4, z * 0.45 + 2.8) - 0.5) * 1.9;
+        let sum = 0, amp = 0.58, freq = 0.145, w = 1.0;
+        let px = wx, pz = wz;
+        for (let i = 0; i < 6; i++) {
+          const n = 1.0 - Math.abs(fNoise(px * freq + i * 5.7, pz * freq - i * 4.1) * 2.0 - 1.0);
+          const ridge = Math.pow(n, 1.85) * w;
+          w = Math.min(1.0, Math.max(0.22, ridge * 1.85));
+          sum += ridge * amp;
+          const nx = px * 0.80 - pz * 0.60;
+          const nz = px * 0.60 + pz * 0.80;
+          px = nx; pz = nz;
+          freq *= 2.04; amp *= 0.49;
+        }
+        return sum;
+      }
+
+      function fjordHeight(x, z) {
+        // Rocky foreground peninsula on bottom-left around (-3.1, 5.1) for the 120-part Arctic Research Outpost!
+        const dOutpost = Math.hypot(x - (-3.1), z - 5.1);
+        const promontory = 0.82 * Math.exp(-(dOutpost * dOutpost) / 7.2);
+
+        // Winding deep Norwegian glacial fjord channel
+        const chanCenter = Math.sin(z * 0.068) * 2.4 + 0.6;
+        const distChan = Math.abs(x - chanCenter);
+        const wallRaw = Math.max(0, (distChan - 4.4) / 13.5);
+        const wallMask = Math.min(1.85, Math.pow(wallRaw, 1.55) * 2.25);
+
+        // Distant towering Lofoten alpine range closing the far back of the fjord (z = -38..-62) — eliminates empty horizon gap!
+        const backWallRaw = Math.max(0, (-z - 36.0) / 18.0);
+        const backWall = Math.min(1.65, Math.pow(backWallRaw, 1.35) * 1.75);
+
+        const r = alpineRidged(x, z);
+        const gully = 1.0 - 0.22 * Math.pow(Math.abs(Math.sin(x * 0.55 + z * 0.42 + r * 3.2)), 0.7);
+        const sidePeaks = wallMask * (2.4 + 9.4 * r) * gully * (0.68 + 0.42 * Math.max(0, -z / 38.0));
+        const farPeaks  = backWall * (2.6 + 8.4 * alpineRidged(x * 0.85 + 7.2, z * 0.85 - 4.5));
+
+        return Math.max(-0.55, Math.max(sidePeaks, farPeaks) + promontory - 0.36);
+      }
+
+      const geo = new THREE.PlaneGeometry(width, depth, segX, segZ);
+      geo.rotateX(-Math.PI / 2);
+      geo.translate(0, 0, offsetZ);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        pos.setY(i, fjordHeight(pos.getX(i), pos.getZ(i)));
+      }
+      geo.computeVertexNormals();
+
+      const uniforms = {
+        uTime: { value: 0 },
+        uStorm: { value: 0.1 },
+        uLanternPos: { value: new THREE.Vector3(-3.2, 1.45, 5.2) }
+      };
+
+      const mat = new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader: `
+          varying vec3 vWPos, vWNorm;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWPos = wp.xyz;
+            vWNorm = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          precision highp float;
+          varying vec3 vWPos, vWNorm;
+          uniform float uTime, uStorm;
+          uniform vec3 uLanternPos;
+          ${GLSL_COMMON}
+
+          float graniteRelief(vec3 p) {
+            // Steep Norwegian Lofoten gneiss strata + vertical frost-shattered cliff fissures + talus micro-grain
+            float warp = fbm(p.xz * 0.32) * 3.1;
+            float strata = sin(p.y * 3.6 + p.x * 0.45 + warp) * 0.5 + 0.5;
+            float fissure = 1.0 - abs(fbm(p.xz * 1.45 + vec2(p.y * 0.95, -p.y * 0.65)) * 2.0 - 1.0);
+            float scree = fbm(p.xz * 6.8 + p.y * 4.2);
+            return strata * 0.32 + pow(fissure, 2.1) * 0.44 + scree * 0.24;
+          }
+
+          void main() {
+            vec3 p = vWPos * 0.55;
+            float h0 = graniteRelief(p);
+            float e = 0.055;
+            vec3 grad = vec3(
+              graniteRelief(p + vec3(e, 0.0, 0.0)) - h0,
+              graniteRelief(p + vec3(0.0, e, 0.0)) - h0,
+              graniteRelief(p + vec3(0.0, 0.0, e)) - h0
+            ) / e;
+            vec3 N = normalize(vWNorm - grad * 0.20);
+            vec3 toCam = cameraPosition - vWPos;
+            float camDist = length(toCam);
+            vec3 V = toCam / max(camDist, 1e-4);
+
+            // Crisp granite cliff strata vs wind-packed snowdrifts & blue glacial ice crevasses!
+            float creviceAO = 0.34 + 0.66 * smoothstep(0.14, 0.78, h0);
+            float snowNoise = fbm(vWPos.xz * 0.85 + vec2(vWPos.y * 0.45));
+            float snowDetail = fbm(vWPos.xz * 4.2 + vWPos.y * 1.8);
+            float slopeVal = N.y + (snowNoise - 0.5) * 0.26 + (h0 - 0.5) * 0.16;
+            // Razor-crisp alpine snow ledge cutoff (breaks sharply on sheer granite faces!)
+            float snowMask = smoothstep(0.54, 0.67, slopeVal) * smoothstep(0.12, 0.68, vWPos.y);
+            // Wind-scoured glacier ice veins peeking near snowline & crevices
+            float iceMask = smoothstep(0.46, 0.60, slopeVal) * (1.0 - snowMask) * smoothstep(0.25, 1.4, vWPos.y) * smoothstep(0.48, 0.72, snowNoise);
+            // Dark glossy wet icy rock band right along fjord waterline
+            float wetBand = 1.0 - smoothstep(0.02, 0.48, vWPos.y);
+
+            vec3 darkGneiss = vec3(0.015, 0.022, 0.036);
+            vec3 paleGranite = vec3(0.088, 0.104, 0.128);
+            vec3 rockCol = mix(darkGneiss, paleGranite, smoothstep(0.20, 0.82, h0)) * mix(1.0, 0.38, wetBand);
+            vec3 glacierIce = vec3(0.18, 0.48, 0.64);
+            vec3 snowCol = mix(vec3(0.68, 0.80, 0.92), vec3(0.95, 0.98, 1.00), snowDetail);
+
+            vec3 alb = mix(rockCol, glacierIce, iceMask * 0.65);
+            alb = mix(alb, snowCol, snowMask) * creviceAO;
+
+            // Lighting: Arctic cold moonlight + live emerald/violet Aurora zenith bounce + warm observatory lantern spill!
+            vec3 Lmoon = normalize(vec3(-0.35, 0.65, -0.68));
+            vec3 Laurora = normalize(vec3(0.12, 0.92, -0.36));
+            float ndMoon = max(dot(N, Lmoon), 0.0);
+            float ndAur  = max(dot(N, Laurora), 0.0);
+
+            vec3 auroraLight = mix(vec3(0.08, 0.42, 0.34), vec3(0.22, 1.45, 0.92), uStorm) * (0.45 + 0.55 * ndAur);
+            vec3 moonLight   = vec3(0.32, 0.46, 0.72) * (0.28 + 0.72 * ndMoon);
+
+            // Warm observatory cabin spill illuminating nearby rocks & snow!
+            vec3 toLantern = uLanternPos - vWPos;
+            float lDist = length(toLantern);
+            float lAtt = 1.0 / (1.0 + lDist * lDist * 0.085);
+            float lNdl = max(dot(N, toLantern / max(lDist, 0.001)), 0.0);
+            vec3 lanternGlow = vec3(2.8, 1.38, 0.46) * lAtt * (0.25 + 0.75 * lNdl);
+
+            // Crystalline frost/ice & wet-rock specular sparkle
+            vec3 H = normalize(Laurora + V);
+            float sparkle = pow(max(dot(N, H), 0.0), mix(36.0, 96.0, snowMask + wetBand)) * (0.14 + 0.55 * wetBand + 0.25 * snowMask);
+
+            vec3 col = alb * (moonLight + auroraLight * (0.45 + 0.75 * snowMask) + lanternGlow)
+                     + mix(vec3(0.45, 0.95, 0.82), vec3(0.85, 0.95, 1.0), 0.5) * sparkle * (0.35 + 0.65 * uStorm);
+
+            // Volumetric cold fjord distance mist & shoreline vapor!
+            float distFog = 1.0 - exp(-camDist * 0.0155);
+            float shoreMist = exp(-max(vWPos.y, 0.0) * 0.42) * smoothstep(14.0, 48.0, camDist) * 0.45;
+            vec3 mistCol = mix(vec3(0.025, 0.055, 0.095), vec3(0.06, 0.19, 0.18), uStorm * 0.75);
+            col = mix(col, mistCol, clamp(distFog * 0.78 + shoreMist, 0.0, 0.86));
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return {
+        mesh,
+        uniforms,
+        heightAt: fjordHeight,
+        update(t, storm) {
+          uniforms.uTime.value = t;
+          uniforms.uStorm.value = storm;
+        }
+      };
+    }
+
+    return {
+      createPhysicalOcean,
+      createPhysicalMeadow,
+      createMossyBoulder,
+      createPhotorealSeaIsland,
+      createPhotorealFjordRange
+    };
   }
 
   // --------------------------------------------------------------------------
@@ -3367,6 +3811,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           createPhysicalOcean: nature.createPhysicalOcean,
           createPhysicalMeadow: nature.createPhysicalMeadow,
           createMossyBoulder: nature.createMossyBoulder,
+          createPhotorealSeaIsland: nature.createPhotorealSeaIsland,
+          createPhotorealFjordRange: nature.createPhotorealFjordRange,
           createHorologicalChronometer: crafts.createHorologicalChronometer,
           createBourdonGauge: crafts.createBourdonGauge,
           createGoniometerStage: crafts.createGoniometerStage,
@@ -5154,7 +5600,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
       ],
       create(ctx) {
-        const { THREE, dom, Ease, lerp, clamp, studioEnv, GLSL_COMMON, CAD, mats, tex } = ctx;
+        const { THREE, dom, Ease, lerp, clamp, studioEnv, GLSL_COMMON, CAD, mats, tex, createPhotorealFjordRange } = ctx;
         const scene = new THREE.Scene();
         scene.environment = studioEnv;
         scene.fog = new THREE.FogExp2(0x06101c, 0.011);
@@ -5225,75 +5671,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         cabinLantern.position.set(-3.2, 1.45, 5.2);
         scene.add(cabinLantern);
 
-        // 2. SCULPTED 3D SNOW-CLAD GRANITE FJORD MOUNTAINS + FOREGROUND PROMONTORY
-        function hHash(ix, iz) {
-          const n = Math.sin(ix * 127.1 + iz * 311.7) * 43758.5453;
-          return n - Math.floor(n);
-        }
-        function hNoise(x, z) {
-          const ix = Math.floor(x), iz = Math.floor(z);
-          let fx = x - ix, fz = z - iz;
-          fx = fx * fx * (3 - 2 * fx); fz = fz * fz * (3 - 2 * fz);
-          const a = hHash(ix, iz), b = hHash(ix + 1, iz), c = hHash(ix, iz + 1), d = hHash(ix + 1, iz + 1);
-          return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
-        }
-        function fjordHeight(x, z) {
-          // Foregound rocky peninsula on bottom-left around (-3.3, 5.5) for the 3D research station!
-          const dOutpost = Math.hypot(x - (-3.3), z - 5.4);
-          const promontory = 0.78 * Math.exp(-(dOutpost * dOutpost) / 6.5);
-
-          // Central glacial fjord channel winds gently around x = sin(z*0.08)*2.2
-          const chanCenter = Math.sin(z * 0.075) * 2.2 + 0.8;
-          const distChan = Math.abs(x - chanCenter);
-          const wallMask = Math.max(0, (distChan - 4.6) / 14.0);
-          const wallCurve = Math.min(1.6, wallMask * wallMask * 2.4);
-
-          let rSum = 0, amp = 1.0, freq = 0.16;
-          for (let i = 0; i < 4; i++) {
-            const r = 1.0 - Math.abs(hNoise(x * freq + i * 5.1, z * freq - i * 3.7) * 2.0 - 1.0);
-            rSum += r * r * amp;
-            freq *= 2.1; amp *= 0.48;
-          }
-          const mtn = wallCurve * (3.2 + 6.8 * rSum) * (0.65 + 0.45 * Math.max(0, -z / 35.0));
-          return Math.max(-0.45, mtn + promontory - 0.35);
-        }
-
-        const fGeo = new THREE.PlaneGeometry(76, 68, 220, 170);
-        fGeo.rotateX(-Math.PI / 2);
-        fGeo.translate(0, 0, -16);
-        const fPos = fGeo.attributes.position;
-        for (let i = 0; i < fPos.count; i++) {
-          fPos.setY(i, fjordHeight(fPos.getX(i), fPos.getZ(i)));
-        }
-        fGeo.computeVertexNormals();
-
-        // Fragment-level Triplanar Norwegian Lofoten Granite Strata + Wind-Carved Snow Shader!
-        const fjordMat = new THREE.MeshStandardMaterial({
-          color: 0xffffff, roughness: 0.72, metalness: 0.08,
-          bumpMap: tex.microStone, bumpScale: 0.045
-        });
-        fjordMat.onBeforeCompile = (shader) => {
-          shader.vertexShader = shader.vertexShader
-            .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;")
-            .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * objectNormal);");
-          shader.fragmentShader = shader.fragmentShader
-            .replace("#include <common>", `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\n${GLSL_COMMON}`)
-            .replace(
-              "#include <color_fragment>",
-              `#include <color_fragment>
-               float strata = fbm(vec2(vWPos.x * 0.55 + vWPos.z * 0.35, vWPos.y * 2.4));
-               float crag = fbm(vWPos.xz * 1.45 + vec2(vWPos.y * 0.9, 0.0));
-               float slope = vWNorm.y + (crag - 0.5) * 0.24;
-               float snowMask = smoothstep(0.56, 0.76, slope) * smoothstep(0.08, 0.55, vWPos.y);
-               vec3 granite = mix(vec3(0.014, 0.020, 0.032), vec3(0.055, 0.068, 0.088), strata);
-               vec3 snowCol = mix(vec3(0.62, 0.74, 0.86), vec3(0.92, 0.96, 1.0), crag);
-               diffuseColor.rgb *= mix(granite, snowCol, snowMask);`
-            );
-        };
-        const fjordTerrain = new THREE.Mesh(fGeo, fjordMat);
-        fjordTerrain.castShadow = true;
-        fjordTerrain.receiveShadow = true;
-        scene.add(fjordTerrain);
+        // 2. PHOTOREALISTIC 240x200 NORWEGIAN LOFOTEN GLACIAL FJORD MOUNTAIN RANGE (Domain-Warped Ridged Erosion Peaks + Per-Pixel Granite/Glacier/Snow/Aurora Shader!)
+        const fjordRange = createPhotorealFjordRange({ width: 92, depth: 86, segX: 240, segZ: 200, offsetZ: -20 });
+        const fjordHeight = fjordRange.heightAt;
+        scene.add(fjordRange.mesh);
 
         // 3. 3D SPECTRAL GLACIAL FJORD WATER REFLECTING AURORA & WARM CABIN LIGHT
         const fjordWaterMat = new THREE.ShaderMaterial({
@@ -5776,6 +6157,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             skyMat.uniforms.uStorm.value = storm;
             fjordWaterMat.uniforms.uTime.value = s.t;
             fjordWaterMat.uniforms.uStorm.value = storm;
+            fjordRange.update(s.t, storm);
             anemoHub.rotation.y = s.t * (3.2 + storm * 6.5);
 
             // Aurora sky light brightens the 3D snow peaks & brass dome during Beat 1!
@@ -5831,7 +6213,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
       ],
       create(ctx) {
-        const { THREE, dom, Ease, lerp, studioEnv, GLSL_COMMON, CAD, mats, createPhysicalOcean, createMossyBoulder } = ctx;
+        const { THREE, dom, Ease, lerp, studioEnv, GLSL_COMMON, CAD, mats, createPhysicalOcean, createMossyBoulder, createPhotorealSeaIsland } = ctx;
         const scene = new THREE.Scene();
         scene.environment = studioEnv;
 
@@ -5845,7 +6227,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           waveAmp: 1.52,
           goldenMix: 0.82,
           shoreCenter: new THREE.Vector2(-7.8, -8.5),
-          shoreRadius: 3.35
+          shoreRadius: 4.85
         });
         scene.add(oceanSys.skyMesh, oceanSys.mesh);
 
@@ -5855,7 +6237,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         sunDirLight.shadow.mapSize.set(2048, 2048);
         scene.add(sunDirLight, new THREE.HemisphereLight(0xffcfa0, 0x162230, 0.78));
 
-        // 3. MULTI-PART 3D CAST-IRON & PORCELAIN COASTAL LIGHTHOUSE + MOSSY BASALT SEA STACKS + TIMBER PIER!
+        // 3. PHOTOREALISTIC NORTH-ATLANTIC VOLCANIC SEA-STACK ISLAND + DISTANT FAROE ARCHIPELAGO + 19TH-CENTURY STONE LIGHTHOUSE & PIER!
         const lhGroup = new THREE.Group();
         lhGroup.position.set(-7.8, -3.8, -8.5);
         scene.add(lhGroup);
@@ -5865,18 +6247,58 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         const castIron = mats.castIron({ color: 0x1d2028 });
         const brass = mats.brass();
 
-        // High-Subdivision Displaced Mossy Granite & Basalt Sea-Stack Boulders
+        const seaIslands = [];
+        // Hero 160x160 Sculpted Volcanic Coastal Island cradling the stone lighthouse & weathered timber pier!
+        const lhIsland = createPhotorealSeaIsland({
+          radius: 5.8,
+          height: 2.35,
+          plateauRadius: 1.85,
+          plateauHeight: 1.58,
+          seed: 14.7,
+          seaLevel: -3.8,
+          segments: 156,
+          sunDir: sunVec,
+          hazeColor: new THREE.Color(0x52404e),
+          hazeDensity: 0.0052,
+          asymmetry: 1.15
+        });
+        lhGroup.add(lhIsland.mesh);
+        seaIslands.push(lhIsland);
+
+        // Cleaved angular basalt sea-stack spurs & shoreline skerries around the lighthouse island
         [
-          [0.0, 0.72, 0.0, 2.75, 1.55, 2.45, 1.2],
-          [-2.1, 0.42, 1.05, 1.95, 1.05, 1.72, 3.7],
-          [2.15, 0.38, 0.85, 1.85, 0.96, 1.58, 5.4],
-          [0.75, 0.56, -1.65, 2.15, 1.28, 1.82, 7.1],
-          [3.65, 0.18, 1.55, 1.35, 0.68, 1.22, 9.3]
+          [-3.4, 0.35,  1.65, 1.55, 1.35, 1.35, 19],
+          [ 2.8, 0.20, -2.10, 1.75, 1.25, 1.45, 31],
+          [-2.2, 0.48, -2.55, 1.45, 1.52, 1.28, 47]
         ].forEach(([rx, ry, rz, sx, sy, sz, sd]) => {
           const rock = createMossyBoulder(1.0, sd, sunVec);
+          rock.material.uniforms.uSeaLevel.value = -3.8;
           rock.scale.set(sx, sy, sz);
           rock.position.set(rx, ry, rz);
           lhGroup.add(rock);
+        });
+
+        // 3 Dramatic Distant Volcanic Faroe-Islands Sea-Mounts & Headland Islets rising out of the misty dusk horizon!
+        [
+          { pos: [-30.5, -3.8, -34.0], radius: 11.5, height: 5.8, seed: 41.2, asym: 1.45, segs: 128 },
+          { pos: [ 26.5, -3.8, -46.0], radius: 14.5, height: 6.4, seed: 73.8, asym: 0.90, segs: 128 },
+          { pos: [-50.0, -3.8, -58.0], radius: 19.0, height: 8.6, seed: 91.5, asym: 1.25, segs: 112 }
+        ].forEach((cfg) => {
+          const isl = createPhotorealSeaIsland({
+            radius: cfg.radius,
+            height: cfg.height,
+            plateauRadius: 0,
+            seed: cfg.seed,
+            seaLevel: -3.8,
+            segments: cfg.segs,
+            sunDir: sunVec,
+            hazeColor: new THREE.Color(0x6e5456),
+            hazeDensity: 0.0115,
+            asymmetry: cfg.asym
+          });
+          isl.mesh.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+          scene.add(isl.mesh);
+          seaIslands.push(isl);
         });
 
         // 19th-Century North-Atlantic Ashlar Masonry Lighthouse (Baked 1024px Weathered Stone PBR + Arched Windows + Corbel Gallery + Glazing Bars + 3D Fresnel Lens!)
@@ -6423,6 +6845,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             camera.lookAt(closeLook.lerp(wideLook, kPull));
             camera.updateProjectionMatrix();
             oceanSys.update(s.t, camera.position, sunVec);
+            for (let i = 0; i < seaIslands.length; i++) seaIslands[i].update(s.t, sunVec);
 
             const mmEq = Math.round(lerp(85, 28, kPull));
             if (s.beat === 0) {
@@ -8262,7 +8685,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       create(ctx) {
         const {
           THREE, dom, clamp, lerp, studioEnv, msaaSamples, GLSL_COMMON, CAD, mats,
-          createTarget, makePass, createPhysicalOcean, createPhysicalMeadow, createMossyBoulder
+          createTarget, makePass, createPhysicalOcean, createPhysicalMeadow, createMossyBoulder, createPhotorealSeaIsland
         } = ctx;
 
         // Allocate two 4x-MSAA HalfFloat offscreen targets for Left & Right 3D worlds!
@@ -8422,34 +8845,96 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
         mtnGeo.computeVertexNormals();
 
-        // Dark Coastal Humus Loam + Wet Granite Shoreline Shader (Deep root-occlusion bed for 65,000 grass blades!)
-        const mtnMat = new THREE.MeshStandardMaterial({
-          color: 0xffffff, roughness: 0.88, metalness: 0.04,
-          bumpMap: ctx.tex.microStone, bumpScale: 0.04
-        });
-        mtnMat.onBeforeCompile = (shader) => {
-          shader.vertexShader = shader.vertexShader
-            .replace("#include <common>", "#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;")
-            .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWNorm = normalize(mat3(modelMatrix) * objectNormal);");
-          shader.fragmentShader = shader.fragmentShader
-            .replace("#include <common>", `#include <common>\nvarying vec3 vWPos;\nvarying vec3 vWNorm;\n${GLSL_COMMON}`)
-            .replace(
-              "#include <color_fragment>",
-              `#include <color_fragment>
-               float h = vWPos.y;
-               float d1 = fbm(vWPos.xz * 2.4);
-               float d2 = fbm(vWPos.xz * 7.5 + 3.1);
-               float slope = vWNorm.y + (d1 - 0.5) * 0.22;
-               vec3 wetGranite = mix(vec3(0.032, 0.036, 0.042), vec3(0.11, 0.105, 0.098), d1 * 0.6 + d2 * 0.4);
-               vec3 meadowSoil = mix(vec3(0.028, 0.040, 0.018), vec3(0.065, 0.088, 0.032), d1);
-               float grassBed = smoothstep(0.18, 0.42, h) * smoothstep(0.55, 0.78, slope);
-               diffuseColor.rgb *= mix(wetGranite, meadowSoil, grassBed);`
-            );
+        // Photorealistic Per-Pixel Stratified Granite Cliff + Wet Tidal Rock + Surging Shoreline Surf + Coastal Humus Soil!
+        const mtnUniforms = {
+          uTime: { value: 0 },
+          uSunDir: { value: sunVec.clone().normalize() }
         };
+        const mtnMat = new THREE.ShaderMaterial({
+          uniforms: mtnUniforms,
+          vertexShader: `
+            varying vec3 vWPos, vWNorm;
+            void main() {
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vWPos = wp.xyz;
+              vWNorm = normalize(mat3(modelMatrix) * normal);
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: `
+            precision highp float;
+            varying vec3 vWPos, vWNorm;
+            uniform float uTime;
+            uniform vec3 uSunDir;
+            ${GLSL_COMMON}
+            float headlandRelief(vec3 p) {
+              float strata = sin(p.y * 8.5 + fbm(p.xz * 1.4) * 3.2) * 0.5 + 0.5;
+              float crack = 1.0 - abs(fbm(p.xz * 3.2 + vec2(p.y * 2.1, -p.y * 1.5)) * 2.0 - 1.0);
+              float grain = fbm(p.xz * 12.0 + p.y * 6.0);
+              return strata * 0.34 + pow(crack, 2.0) * 0.42 + grain * 0.24;
+            }
+            void main() {
+              vec3 p = vWPos * 1.15;
+              float h0 = headlandRelief(p);
+              float e = 0.04;
+              vec3 grad = vec3(
+                headlandRelief(p + vec3(e, 0.0, 0.0)) - h0,
+                headlandRelief(p + vec3(0.0, e, 0.0)) - h0,
+                headlandRelief(p + vec3(0.0, 0.0, e)) - h0
+              ) / e;
+              vec3 N = normalize(vWNorm - grad * 0.16);
+              vec3 V = normalize(cameraPosition - vWPos);
+              vec3 L = normalize(uSunDir);
+
+              float h = vWPos.y;
+              float ao = 0.42 + 0.58 * smoothstep(0.16, 0.78, h0);
+              float wetZone = 1.0 - smoothstep(0.04, 0.62, h + (h0 - 0.5) * 0.28);
+              vec3 rock = mix(vec3(0.024, 0.028, 0.035), vec3(0.115, 0.110, 0.102), h0) * mix(1.0, 0.34, wetZone);
+              vec3 soil = mix(vec3(0.025, 0.042, 0.016), vec3(0.068, 0.095, 0.030), fbm(vWPos.xz * 2.8));
+              float grassBed = smoothstep(0.24, 0.54, h) * smoothstep(0.58, 0.80, N.y + (h0 - 0.5) * 0.22);
+              vec3 alb = mix(rock, soil, grassBed) * ao;
+
+              float surge = 0.16 * sin(uTime * 1.85 + vWPos.x * 0.75 + vWPos.z * 0.62);
+              float foam = (1.0 - smoothstep(-0.08, 0.34 + surge, h)) * smoothstep(0.35, 0.66, fbm(vWPos.xz * 4.5 + uTime * 0.24) + (0.20 - h) * 0.7);
+
+              float ndl = max(dot(N, L), 0.0);
+              vec3 H = normalize(L + V);
+              float spec = pow(max(dot(N, H), 0.0), mix(26.0, 118.0, wetZone)) * mix(0.08, 1.15, wetZone) * (1.0 - grassBed * 0.9);
+              vec3 skyAmb = mix(vec3(0.04, 0.06, 0.08), vec3(0.22, 0.28, 0.38), N.y * 0.5 + 0.5);
+              vec3 col = alb * (vec3(2.4, 1.65, 0.90) * ndl + skyAmb * 0.92) + vec3(2.0, 1.48, 0.92) * spec;
+              col = mix(col, vec3(0.92, 0.94, 0.96) * (0.72 + 0.35 * ndl), clamp(foam, 0.0, 0.90));
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `
+        });
         const mtnMesh = new THREE.Mesh(mtnGeo, mtnMat);
         mtnMesh.castShadow = true;
         mtnMesh.receiveShadow = true;
         sceneR.add(mtnMesh);
+
+        // 4 Dramatic Volcanic Coastal Sea-Islands ringing the horizon so a scenic archipelago frames the right ocean from every orbit angle!
+        const lensIslands = [
+          { pos: [ 24.0, 0.0,  16.0], radius: 8.2, height: 5.2, seed: 29.3, asym: 1.32 },
+          { pos: [-22.0, 0.0,  20.0], radius: 9.0, height: 5.8, seed: 47.1, asym: 0.88 },
+          { pos: [-19.5, 0.0, -24.5], radius: 8.4, height: 5.4, seed: 61.7, asym: 1.24 },
+          { pos: [ 22.5, 0.0, -23.0], radius: 9.6, height: 6.0, seed: 83.4, asym: 0.94 }
+        ].map((cfg) => {
+          const isl = createPhotorealSeaIsland({
+            radius: cfg.radius,
+            height: cfg.height,
+            plateauRadius: 0,
+            seed: cfg.seed,
+            seaLevel: 0.0,
+            segments: 110,
+            sunDir: sunVec,
+            hazeColor: new THREE.Color(0x526274),
+            hazeDensity: 0.011,
+            asymmetry: cfg.asym
+          });
+          isl.mesh.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+          sceneR.add(isl.mesh);
+          return isl;
+        });
 
         // 12 High-Subdivision Displaced Mossy Granite Boulders nestled organically in the meadow & rocky shoreline
         const boulders = [
@@ -8564,6 +9049,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
             oceanSys.update(s.t, camera.position, sunVec);
             meadowSys.update(s.t, camera.position, sunVec);
+            mtnUniforms.uTime.value = s.t;
+            for (let i = 0; i < lensIslands.length; i++) lensIslands[i].update(s.t, sunVec);
             compPass.u.uSplit.value = s.splitX;
 
             dom.querySelector("#s9-h").textContent = pick(
