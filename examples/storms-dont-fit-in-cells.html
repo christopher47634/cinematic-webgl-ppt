@@ -3050,10 +3050,50 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
       }
     `, { tLow: { value: null }, tHigh: { value: null }, uPx: { value: new THREE.Vector2() }, uRadius: { value: 0.85 } });
 
-    // Exact Troy Sobotka AgX Log2 Polynomial + IEC sRGB Transfer + 2-Tap 1/255 Triangular Dither
+    // Noomo-Inspired GPU Ping-Pong Wave-Field Pointer Ripple Simulation (Half-Res Float Targets!)
+    const ripRT = [
+      createTarget({ scale: 0.35, samples: 0, depth: false }),
+      createTarget({ scale: 0.35, samples: 0, depth: false })
+    ];
+    let ripIdx = 0;
+    const prevPtr = { x: 0.5, y: 0.5, init: false };
+    const curPtr = { x: 0.5, y: 0.5, active: 0 };
+
+    const ripSimPass = makePass(THREE, renderer, `
+      uniform sampler2D tPrev;
+      uniform vec2 uPx, uPtrA, uPtrB;
+      uniform float uInject;
+      void main() {
+        vec2 st = texture2D(tPrev, vUv).rg; // r = current height, g = previous height
+        float n = texture2D(tPrev, clamp(vUv + vec2(0.0,  uPx.y), 0.001, 0.999)).r;
+        float s = texture2D(tPrev, clamp(vUv + vec2(0.0, -uPx.y), 0.001, 0.999)).r;
+        float e = texture2D(tPrev, clamp(vUv + vec2( uPx.x, 0.0), 0.001, 0.999)).r;
+        float w = texture2D(tPrev, clamp(vUv + vec2(-uPx.x, 0.0), 0.001, 0.999)).r;
+        float avg = (n + s + e + w) * 0.25;
+        float nextH = (avg * 2.0 - st.g) * 0.958;
+        if (uInject > 0.001) {
+          vec2 asp = vec2(uAspect, 1.0);
+          vec2 pa = (vUv - uPtrA) * asp, ba = (uPtrB - uPtrA) * asp;
+          float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+          float d = length(pa - ba * h);
+          nextH += exp(-d * d / 0.00075) * uInject * 0.55;
+        }
+        nextH = clamp(nextH, -1.5, 1.5);
+        gl_FragColor = vec4(nextH, st.r, 0.0, 1.0);
+      }
+    `, {
+      tPrev: { value: null },
+      uPx: { value: new THREE.Vector2(1 / 320, 1 / 180) },
+      uPtrA: { value: new THREE.Vector2(0.5, 0.5) },
+      uPtrB: { value: new THREE.Vector2(0.5, 0.5) },
+      uInject: { value: 0 }
+    });
+
+    // Exact Troy Sobotka AgX Log2 Polynomial + IEC sRGB Transfer + Noomo Fluid Pointer Ripple + 1/255 Dither
     const finalPass = makePass(THREE, renderer, `
-      uniform sampler2D tHDR, tBloom;
-      uniform float uBlackout, uBypassTone, uExposure, uBloomStrength;
+      uniform sampler2D tHDR, tBloom, tRipple;
+      uniform vec2 uRipPx;
+      uniform float uBlackout, uBypassTone, uExposure, uBloomStrength, uRipGain;
 
       vec3 toSrgb(vec3 c) {
         c = max(c, vec3(0.0));
@@ -3081,8 +3121,27 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
       void main() {
         vec2 q = vUv - 0.5;
-        vec3 hdr = max(vec3(0.0), texture2D(tHDR, vUv).rgb);
-        vec3 bloom = max(vec3(0.0), texture2D(tBloom, vUv).rgb);
+        vec2 uvSample = vUv;
+        vec3 ripRim = vec3(0.0);
+        if (uRipGain > 0.001) {
+          float rL = texture2D(tRipple, clamp(vUv - vec2(uRipPx.x, 0.0), 0.001, 0.999)).r;
+          float rR = texture2D(tRipple, clamp(vUv + vec2(uRipPx.x, 0.0), 0.001, 0.999)).r;
+          float rD = texture2D(tRipple, clamp(vUv - vec2(0.0, uRipPx.y), 0.001, 0.999)).r;
+          float rU = texture2D(tRipple, clamp(vUv + vec2(0.0, uRipPx.y), 0.001, 0.999)).r;
+          vec2 grad = vec2(rR - rL, rU - rD) * uRipGain;
+          float mag = length(grad);
+          uvSample = clamp(vUv + grad * 0.022, 0.0005, 0.9995);
+          // Noomo iridescent lavender / periwinkle / warm-orange chromatic shimmer on active fluid crest!
+          ripRim = mix(vec3(0.53, 0.68, 1.0), vec3(0.81, 0.74, 0.97), clamp(mag * 4.0, 0.0, 1.0)) * mag * 0.42
+                 + vec3(1.0, 0.43, 0.16) * pow(clamp(mag * 2.6, 0.0, 1.0), 2.2) * 0.22;
+        }
+
+        vec3 hdr = vec3(
+          max(0.0, texture2D(tHDR, clamp(uvSample + vec2(length(ripRim) * 0.004, 0.0), 0.0, 1.0)).r),
+          max(0.0, texture2D(tHDR, uvSample).g),
+          max(0.0, texture2D(tHDR, clamp(uvSample - vec2(length(ripRim) * 0.004, 0.0), 0.0, 1.0)).b)
+        ) + ripRim;
+        vec3 bloom = max(vec3(0.0), texture2D(tBloom, uvSample).rgb);
 
         // Subtle warm optical halation on bloom only (crisp primary image!)
         hdr += bloom * uBloomStrength * vec3(1.06, 1.0, 0.94) * (1.0 - uBypassTone * 0.75);
@@ -3106,6 +3165,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     `, {
       tHDR: { value: null },
       tBloom: { value: null },
+      tRipple: { value: null },
+      uRipPx: { value: new THREE.Vector2(1 / 320, 1 / 180) },
+      uRipGain: { value: 0 },
       uBlackout: { value: 0 },
       uBypassTone: { value: 0 },
       uExposure: { value: 1.05 },
@@ -3248,8 +3310,30 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         low = bloomUpRTs[i];
       }
 
+      // Advance Noomo GPU Ping-Pong Pointer Ripple Field (only when interactive & live on screen!)
+      let ripGain = 0.0;
+      if (!headless && outTarget === null) {
+        const readRT = ripRT[ripIdx], writeRT = ripRT[1 - ripIdx];
+        const dx = curPtr.x - prevPtr.x, dy = curPtr.y - prevPtr.y;
+        const speed = Math.hypot(dx, dy);
+        ripSimPass.u.tPrev.value = readRT.texture;
+        ripSimPass.u.uPx.value.set(1 / readRT.width, 1 / readRT.height);
+        ripSimPass.u.uPtrA.value.set(prevPtr.x, prevPtr.y);
+        ripSimPass.u.uPtrB.value.set(curPtr.x, curPtr.y);
+        ripSimPass.u.uInject.value = prevPtr.init && speed > 0.0004 ? Math.min(1.0, speed * 26.0) : 0.0;
+        ripSimPass.render(writeRT, aspect, globalTime);
+        ripIdx = 1 - ripIdx;
+        prevPtr.x = curPtr.x; prevPtr.y = curPtr.y;
+        if (speed > 0.0004) curPtr.active = 1.0;
+        else curPtr.active *= 0.96;
+        ripGain = curPtr.active > 0.01 ? 1.0 : 0.0;
+      }
+
       finalPass.u.tHDR.value = hdrRT.texture;
       finalPass.u.tBloom.value = bloomUpRTs[0].texture;
+      finalPass.u.tRipple.value = ripRT[ripIdx].texture;
+      finalPass.u.uRipPx.value.set(1 / ripRT[ripIdx].width, 1 / ripRT[ripIdx].height);
+      finalPass.u.uRipGain.value = ripGain;
       finalPass.u.uBlackout.value = blackout;
       finalPass.u.uBypassTone.value = bypassTone;
       finalPass.u.uExposure.value = exposure;
@@ -3524,10 +3608,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
     let dragSplit = false;
     window.addEventListener("pointermove", (e) => {
-      mouse.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-      mouse.y = -((e.clientY / Math.max(1, window.innerHeight)) * 2 - 1);
+      const nx = e.clientX / Math.max(1, window.innerWidth);
+      const ny = 1.0 - (e.clientY / Math.max(1, window.innerHeight));
+      curPtr.x = nx; curPtr.y = ny;
+      if (!prevPtr.init) { prevPtr.x = nx; prevPtr.y = ny; prevPtr.init = true; }
+      mouse.x = nx * 2 - 1;
+      mouse.y = ny * 2 - 1;
       if (dragSplit) {
-        splitX = clamp(e.clientX / Math.max(1, window.innerWidth), 0.08, 0.92);
+        splitX = clamp(nx, 0.08, 0.92);
         splitLineEl.style.left = `${(splitX * 100).toFixed(2)}%`;
       }
     });
@@ -5578,23 +5666,23 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     // ========================================================================
     {
       id: "murmuration",
-      title: { zh: "5. 没有指挥官的涌现（三维海岸灯塔与一万六千只扇翼椋鸟）", en: "5. Coastal Lighthouse & 16,000 Winged Starlings" },
+      title: { zh: "6. 没有指挥官的涌现（虹彩精雕飞鸟与两万八千只海滨鸟群）", en: "6. Sculpted Iridescent Birds & 28,000-Bird Murmuration" },
       enterWith: "sweep",
       hud: "#ffe3b8",
       post: { exposure: 1.02, bloom: 0.24, threshold: 1.08 },
       beats: [
         {
-          dur: 3.6, hold: 3.2, page: "k = 7 Neighbors",
+          dur: 3.6, hold: 3.2, page: "85mm · k = 7",
           notes: {
-            zh: "紧跟黄昏海面上空领飞的这 7 只三维椋鸟：帕里西团队发现，每一只鸟既没有全局蓝图，也不听头鸟号令，它只对齐身边最近的 7 只邻居。",
-            en: "Track these seven 3D starlings closely: Parisi's team proved there is no conductor — each bird aligns only with its 7 nearest neighbors."
+            zh: "85mm 长焦近景压缩空间：精雕虹彩飞鸟的连续弧翼紧贴红白石砌灯塔掠过——帕里西团队发现，每一只鸟只对齐身边最近的 7 只邻居。",
+            en: "85mm telephoto compression on sculpted iridescent wings: Parisi's team proved each bird aligns only with its 7 nearest neighbors."
           }
         },
         {
-          dur: 5.5, hold: 4.5, page: "N = 16,000",
+          dur: 5.5, hold: 4.5, page: "28mm · N = 28,000",
           notes: {
-            zh: "镜头拉远越过三维铸铁灯塔与金色海面：一万六千只扇动双翼的飞鸟仅凭这一条局部铁律，在半秒内像同一匹丝绸那样集体转身。",
-            en: "Pull back past the coastal lighthouse and golden sea: 16,000 flapping birds turn as a single ribbon of silk."
+            zh: "镜头近远景同步拉伸（24°→54°）：空间骤然舒展，越过红白灯塔与碧色浪涛，两万八千只飞鸟如丝绸般席卷暮色天幕。",
+            en: "Dolly-zoom stretch (24° → 54°): space opens across the stone lighthouse, turquoise waves, and 28,000 birds sweeping the dusk sky."
           }
         }
       ],
@@ -5857,224 +5945,512 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         );
         pierGrp.add(rope);
 
-        // 4. 18,000 ORGANIC GAUSSIAN-VEIL STARLING MURMURATION + 10 FOREGROUND COASTAL SEAGULLS!
-        const BIRDS = 18000;
-        const birdBase = new THREE.BufferGeometry();
-        // 8 triangles (24 vertices): sculpted keeled body + forked tail + cambered inner/outer swept wings!
-        const bVerts = new Float32Array([
-          // Fuselage left & right keel facets
-           0.00,  0.026, -0.20,   -0.036, -0.015, 0.04,   0.00,  0.012,  0.13,
-           0.00,  0.026, -0.20,    0.00,   0.012, 0.13,   0.036,-0.015,  0.04,
-          // Forked swallow-tail fan
-           0.00,  0.008,  0.09,   -0.062,  0.004, 0.22,   0.00,  0.006,  0.16,
-           0.00,  0.008,  0.09,    0.00,   0.006, 0.16,   0.062, 0.004,  0.22,
-          // Left cambered swept wing (inner wing + flexible outer primary feather tip)
-          -0.02,  0.015, -0.07,   -0.27,   0.016, 0.03,  -0.02,  0.006,  0.06,
-          -0.27,  0.016,  0.03,   -0.46,  -0.012, 0.14,  -0.14,  0.004,  0.08,
-          // Right cambered swept wing
-           0.02,  0.015, -0.07,    0.02,   0.006, 0.06,   0.27,  0.016,  0.03,
-           0.27,  0.016,  0.03,    0.14,   0.004, 0.08,   0.46, -0.012,  0.14
-        ]);
-        birdBase.setAttribute("position", new THREE.BufferAttribute(bVerts, 3));
-        birdBase.computeVertexNormals();
+        // 4. TWO-TIER PHOTOREALISTIC + NOOMO IRIDESCENT AVIAN SYSTEM (5 Sculpted Continuous-Airfoil Noomo Iridescent 3D Hero Birds + 28,000 Pinpoint V-Wing Silhouette Murmuration + Near-Far Dolly-Zoom Stretch!)
+        // 4a. Rich Jewel-Tone Noomo Thin-Film Iridescent Shader (#07102c Midnight Indigo -> #4e78ff Cobalt -> #b59bff Lavender -> #ff7533 Sunset Rim!)
+        const noomoPlumageUniforms = {
+          uSunDir: { value: sunVec.clone() },
+          uTime: { value: 0.0 }
+        };
+        const heroPlumageMat = new THREE.ShaderMaterial({
+          side: THREE.DoubleSide,
+          uniforms: noomoPlumageUniforms,
+          vertexShader: `
+            varying vec3 vWPos;
+            varying vec3 vWNorm;
+            varying vec3 vLPos;
+            void main() {
+              vLPos = position;
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vWPos = wp.xyz;
+              vWNorm = normalize(mat3(modelMatrix) * normal);
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: `
+            precision highp float;
+            varying vec3 vWPos, vWNorm, vLPos;
+            uniform vec3 uSunDir;
+            uniform float uTime;
+            void main() {
+              vec3 N = normalize(vWNorm);
+              if (!gl_FrontFacing) N = -N;
+              vec3 V = normalize(cameraPosition - vWPos);
+              vec3 L = normalize(uSunDir);
+              float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+              float ndl = max(dot(N, L), 0.0);
+              float fres = pow(1.0 - ndv, 2.2);
 
-        // Box-Muller Gaussian cross-section: dense calligraphic ink-ribbon core + gossamer feathered stray birds along edges!
-        let bSeed = 4219;
-        const brnd = () => { bSeed = (bSeed * 16807) % 2147483647; return (bSeed - 1) / 2147483646; };
-        const seeds = new Float32Array(BIRDS * 4);
-        for (let i = 0; i < BIRDS; i++) {
-          if (i < 7) {
-            seeds[i * 4]     = 0.50 + (i - 3) * 0.0052;
-            seeds[i * 4 + 1] = ((i * 7) % 5 - 2) * 0.18;
-            seeds[i * 4 + 2] = ((i * 3) % 5 - 2) * 0.16;
-            seeds[i * 4 + 3] = i * 0.85;
-          } else {
-            // Non-uniform density waves along the closed loop + organic Gaussian radial falloff (ZERO hard boxy ribbon edges!)
-            const uBase = i / BIRDS;
-            const gR = Math.sqrt(-2.0 * Math.log(Math.max(0.004, 1.0 - brnd() * 0.992))) * 0.48;
-            const gA = brnd() * Math.PI * 2;
-            // Elongate cross-section into an undulating silk sheet (3.2:1 aspect) that twists along the path!
-            seeds[i * 4]     = (uBase + (brnd() - 0.5) * 0.008 + 1.0) % 1.0;
-            seeds[i * 4 + 1] = Math.cos(gA) * gR * 1.45;
-            seeds[i * 4 + 2] = Math.sin(gA) * gR * 0.52;
-            seeds[i * 4 + 3] = brnd();
+              // Subtle sculpted anisotropic feather barb sheen along wingspan
+              float barbs = 0.88 + 0.12 * sin(vLPos.x * 46.0 + vLPos.z * 22.0);
+              float upMask = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+
+              // Authentic Noomo Storytelling palette: rich midnight-cobalt core + pearlescent periwinkle-violet thin-film edge + fiery sunset rim!
+              vec3 cDeepNavy   = vec3(0.035, 0.062, 0.195);
+              vec3 cCobalt     = vec3(0.185, 0.345, 0.785);
+              vec3 cPeriwinkle = vec3(0.490, 0.655, 1.000);
+              vec3 cLilac      = vec3(0.765, 0.655, 0.985);
+              vec3 cPearl      = vec3(0.990, 0.920, 0.995);
+              vec3 cSunset     = vec3(1.000, 0.431, 0.157);
+
+              // Directional thin-film iridescence shifts smoothly across the curved airfoil!
+              float shift = clamp(fres * 1.15 + 0.16 * sin(vWPos.x * 1.8 - vWPos.y * 1.2 + uTime * 0.7), 0.0, 1.0);
+              vec3 irid = mix(cDeepNavy, cCobalt, smoothstep(0.05, 0.48, upMask * 0.65 + shift * 0.45));
+              irid = mix(irid, cPeriwinkle, smoothstep(0.30, 0.74, shift));
+              irid = mix(irid, cLilac, smoothstep(0.58, 0.96, shift));
+
+              // Specular pearl glint + warm golden sunset rim & backlit wing-tip translucency!
+              vec3 H = normalize(L + V);
+              float spec = pow(max(dot(N, H), 0.0), 48.0) * 1.15;
+              float backScatter = pow(max(dot(-V, L), 0.0), 3.2) * (0.22 + 0.78 * fres);
+
+              vec3 col = irid * barbs * (0.58 + 0.52 * upMask)
+                       + mix(cPeriwinkle, cSunset, 0.62) * ndl * 0.58
+                       + cPearl * spec * 0.65
+                       + cSunset * (backScatter * 0.95 + pow(fres, 2.8) * max(dot(N, L) * 0.5 + 0.5, 0.0) * 0.72);
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `
+        });
+        const heroBeakMat = new THREE.MeshPhysicalMaterial({
+          color: 0xd99438, roughness: 0.22, metalness: 0.55, clearcoat: 0.90
+        });
+        const heroEyeMat = new THREE.MeshPhysicalMaterial({
+          color: 0x040710, roughness: 0.03, metalness: 0.2, clearcoat: 1.0
+        });
+
+        // Sculpted continuous cambered 3D airfoil mesh builder (smooth leading edge, organic arched camber, tapered scalloped trailing edge — ZERO gaps, ZERO floating pads!)
+        function makeSculptedWingSection(spanLen, rootChord, tipChord, sweepBack, camberArch, segsX, segsZ, isOuter) {
+          const geo = new THREE.BufferGeometry();
+          const verts = [];
+          const indices = [];
+          for (let ix = 0; ix <= segsX; ix++) {
+            const u = ix / segsX; // 0 = root -> 1 = tip
+            const x = u * spanLen;
+            // Organic swept wing planform (leading edge sweeps back smoothly, trailing edge has subtle scalloped primary tips on outer section)
+            const leadZ = -rootChord * 0.36 + sweepBack * Math.pow(u, 1.25);
+            const chord = lerp(rootChord, tipChord, Math.pow(u, 0.85));
+            const scallop = isOuter ? Math.sin(u * Math.PI * 5.0) * 0.028 * Math.pow(u, 0.7) : 0.0;
+            const archY = Math.sin(u * Math.PI * 0.75) * camberArch * (isOuter ? 0.55 : 1.0);
+            const thickBase = lerp(0.042, 0.008, u) * (isOuter ? 0.65 : 1.0);
+
+            for (let iz = 0; iz <= segsZ; iz++) {
+              const v = iz / segsZ; // 0 = leading edge -> 1 = trailing edge
+              const z = leadZ + v * (chord + scallop * Math.pow(v, 1.4));
+              // NACA-like cambered airfoil thickness + gentle dorsal arch
+              const camber = Math.sin(v * Math.PI) * 0.045 * (1.0 - 0.55 * u);
+              const env = Math.sin(Math.pow(v, 0.7) * Math.PI);
+              // Top surface & bottom surface stored in a closed ring? Keep clean sculpted cambered double-sided shell with thick beveled leading ridge!
+              const y = archY + camber + env * thickBase;
+              verts.push(x, y, z);
+            }
           }
+          const stride = segsZ + 1;
+          for (let ix = 0; ix < segsX; ix++) {
+            for (let iz = 0; iz < segsZ; iz++) {
+              const a = ix * stride + iz;
+              const b = (ix + 1) * stride + iz;
+              const c = (ix + 1) * stride + (iz + 1);
+              const d = ix * stride + (iz + 1);
+              indices.push(a, b, d, b, c, d);
+            }
+          }
+          geo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+          geo.setIndex(indices);
+          geo.computeVertexNormals();
+          return geo;
         }
 
-        const instGeo = new THREE.InstancedBufferGeometry();
-        instGeo.setAttribute("position", birdBase.attributes.position);
-        instGeo.setAttribute("normal", birdBase.attributes.normal);
-        instGeo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seeds, 4));
-        instGeo.instanceCount = BIRDS;
+        // Sleek sculpted pinion wingtip feather (for 4 subtle splayed primary tips extending seamlessly from the outer airfoil!)
+        function makePinionGeo(len, width) {
+          const sh = new THREE.Shape();
+          sh.moveTo(0, 0);
+          sh.bezierCurveTo(len * 0.30, width * 0.55, len * 0.75, width * 0.38, len, 0);
+          sh.bezierCurveTo(len * 0.72, -width * 0.30, len * 0.28, -width * 0.42, 0, 0);
+          const geo = new THREE.ExtrudeGeometry(sh, {
+            depth: 0.008, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2, curveSegments: 12
+          });
+          geo.translate(0, 0, -0.004);
+          geo.rotateX(Math.PI * 0.5);
+          geo.computeVertexNormals();
+          return geo;
+        }
+        const innerWingGeo = makeSculptedWingSection(0.62, 0.44, 0.31, 0.14, 0.075, 16, 10, false);
+        const outerWingGeo = makeSculptedWingSection(0.74, 0.31, 0.065, 0.34, 0.055, 18, 10, true);
+        const pinionGeo    = makePinionGeo(0.46, 0.078);
+        const tailFanGeo   = makeSculptedWingSection(0.56, 0.14, 0.34, 0.02, 0.025, 12, 8, true);
 
-        const birdMat = new THREE.ShaderMaterial({
-          side: THREE.DoubleSide,
-          uniforms: {
-            uTime: { value: 0 },
-            uCountVis: { value: 7 }
-          },
-          vertexShader: `
-            attribute vec4 aSeed;
-            uniform float uTime, uCountVis;
-            varying float vSunRim;
-            varying float vDepth;
-            varying float vIridesc;
+        // Seamless streamlined bird body + graceful S-neck + sculpted head + golden beak!
+        const bodyGeo = CAD.lathe([
+          [0.00, -0.62], [0.035, -0.58], [0.064, -0.50], [0.074, -0.40],
+          [0.088, -0.28], [0.128, -0.14], [0.152,  0.02], [0.144,  0.18],
+          [0.112,  0.34], [0.072,  0.48], [0.036,  0.58], [0.00,  0.64]
+        ], 32);
+        bodyGeo.rotateX(Math.PI * 0.5); // Forward along -Z, tail along +Z
+        bodyGeo.scale(0.92, 0.85, 1.0);
 
-            vec3 ribbonCenter(float u, float t) {
-              // Strictly 2π-periodic multi-lobed billowing murmuration figure-8 sky wave!
-              float a = u * 6.2831853 + t * 0.24;
-              return vec3(
-                sin(a) * 14.8 + cos(a * 2.0 - t * 0.22) * 4.8 + 1.2,
-                4.8 + sin(a * 2.0 + t * 0.34) * 3.1 + cos(a * 3.0 - t * 0.38) * 1.35,
-                cos(a) * 6.4 - 13.6 + sin(a * 2.0) * 2.2
-              );
+        const beakGeo = CAD.lathe([[0.0, 0.0], [0.028, 0.0], [0.019, 0.075], [0.007, 0.155], [0.0, 0.20]], 16);
+        beakGeo.rotateX(-Math.PI * 0.5);
+
+        function createSculptedHeroBird(scaleVal) {
+          const root = new THREE.Group();
+          root.scale.setScalar(scaleVal);
+
+          // Single continuous aerodynamic fuselage + brow ridge + sleek golden beak + glossy obsidian eyes
+          const torso = new THREE.Mesh(bodyGeo, heroPlumageMat);
+          root.add(torso);
+
+          const brow = new THREE.Mesh(new THREE.SphereGeometry(0.074, 20, 14), heroPlumageMat);
+          brow.scale.set(0.88, 0.88, 1.25);
+          brow.position.set(0, 0.032, -0.50);
+          root.add(brow);
+
+          const beak = new THREE.Mesh(beakGeo, heroBeakMat);
+          beak.position.set(0, 0.018, -0.58);
+          beak.rotation.x = 0.08;
+          root.add(beak);
+
+          [-0.052, 0.052].forEach((ex) => {
+            const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 12, 10), heroEyeMat);
+            eye.position.set(ex, 0.048, -0.525);
+            root.add(eye);
+          });
+
+          // Continuous sculpted 2-joint cambered airfoil wings + 4 subtle splayed primary tip pinions!
+          function buildWing(sideSign) {
+            const shoulder = new THREE.Group();
+            shoulder.position.set(sideSign * 0.095, 0.028, -0.06);
+
+            const innerMesh = new THREE.Mesh(innerWingGeo, heroPlumageMat);
+            innerMesh.scale.set(sideSign, 1.0, 1.0);
+            shoulder.add(innerMesh);
+
+            const wrist = new THREE.Group();
+            wrist.position.set(sideSign * 0.60, 0.052, 0.13);
+            shoulder.add(wrist);
+
+            const outerMesh = new THREE.Mesh(outerWingGeo, heroPlumageMat);
+            outerMesh.scale.set(sideSign, 1.0, 1.0);
+            wrist.add(outerMesh);
+
+            // 4 sleek primary pinion tip feathers seamlessly extending the outer wingtip!
+            for (let p = 0; p < 4; p++) {
+              const frac = p / 3;
+              const pm = new THREE.Mesh(pinionGeo, heroPlumageMat);
+              pm.scale.set(sideSign * (0.98 - frac * 0.18), 1.0, 0.92);
+              pm.position.set(sideSign * (0.44 + frac * 0.14), 0.032 - frac * 0.012, 0.18 + frac * 0.09);
+              pm.rotation.y = sideSign * (-0.22 - frac * 0.24);
+              pm.rotation.z = sideSign * (0.08 - frac * 0.05);
+              wrist.add(pm);
             }
+            return { shoulder, wrist };
+          }
 
+          const leftWing  = buildWing(-1);
+          const rightWing = buildWing(1);
+          root.add(leftWing.shoulder, rightWing.shoulder);
+
+          // Continuous sculpted twin-lobed swallow-tail fan!
+          const tailGrp = new THREE.Group();
+          tailGrp.position.set(0, 0.008, 0.52);
+          [-1, 1].forEach((side) => {
+            const lobe = new THREE.Mesh(tailFanGeo, heroPlumageMat);
+            lobe.rotation.y = -Math.PI * 0.5 + side * 0.20;
+            lobe.scale.set(0.88, 1.0, 0.48);
+            tailGrp.add(lobe);
+          });
+          root.add(tailGrp);
+
+          return { root, leftWing, rightWing, tailGrp };
+        }
+
+        // Spawn 5 Sculpted Noomo Iridescent Hero Birds (3 in Beat-0 telephoto formation + 2 wheeling near the stone lighthouse!)
+        const heroSpecs = [
+          { scale: 1.12, offset: new THREE.Vector3( 0.00,  0.00,  0.00), flapRate: 4.9, phase: 0.3,  isLead: true },
+          { scale: 0.92, offset: new THREE.Vector3(-1.38,  0.54, -1.25), flapRate: 5.2, phase: 1.9,  isLead: true },
+          { scale: 0.88, offset: new THREE.Vector3( 1.32, -0.36, -1.05), flapRate: 4.7, phase: 3.4,  isLead: true },
+          { scale: 1.06, offset: new THREE.Vector3( 0, 0, 0),            flapRate: 4.4, phase: 0.8,  isLead: false, orbitR: 6.4, orbitY: 2.8, spd: 0.34 },
+          { scale: 0.94, offset: new THREE.Vector3( 0, 0, 0),            flapRate: 4.8, phase: 3.9,  isLead: false, orbitR: 8.2, orbitY: 4.1, spd: 0.28 }
+        ];
+        const heroBirds = heroSpecs.map((sp) => {
+          const b = createSculptedHeroBird(sp.scale);
+          scene.add(b.root);
+          return { ...b, spec: sp };
+        });
+
+        // 320 Ethereal Floating Iridescent Feather/Stardust Slipstream Particles trailing the Hero Birds
+        const FDUST_N = 320;
+        const fdPos = new Float32Array(FDUST_N * 3);
+        const fdSeed = new Float32Array(FDUST_N * 3);
+        let fdRng = 7713;
+        const frnd = () => { fdRng = (fdRng * 16807) % 2147483647; return (fdRng - 1) / 2147483646; };
+        for (let i = 0; i < FDUST_N; i++) {
+          fdPos[i * 3]     = (frnd() - 0.5) * 7.5;
+          fdPos[i * 3 + 1] = (frnd() - 0.5) * 3.8;
+          fdPos[i * 3 + 2] = (frnd() - 0.5) * 6.5;
+          fdSeed[i * 3]     = frnd() * Math.PI * 2;
+          fdSeed[i * 3 + 1] = 0.6 + frnd() * 1.4;
+          fdSeed[i * 3 + 2] = frnd();
+        }
+        const fdGeo = new THREE.BufferGeometry();
+        fdGeo.setAttribute("position", new THREE.BufferAttribute(fdPos, 3));
+        fdGeo.setAttribute("aSeed", new THREE.BufferAttribute(fdSeed, 3));
+        const fdMat = new THREE.ShaderMaterial({
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+          uniforms: { uTime: { value: 0 }, uAnchor: { value: new THREE.Vector3() }, uGain: { value: 1.0 } },
+          vertexShader: `
+            attribute vec3 aSeed;
+            uniform float uTime;
+            uniform vec3 uAnchor;
+            varying float vMix, vTwk;
             void main() {
-              float idx = float(gl_InstanceID);
-              if (idx >= uCountVis) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-
-              float u = fract(aSeed.x + uTime * 0.019);
-              vec3 c0 = ribbonCenter(u, uTime);
-              vec3 c1 = ribbonCenter(u + 0.007, uTime);
-              vec3 c2 = ribbonCenter(u + 0.014, uTime);
-              vec3 fwd = normalize(c1 - c0);
-              vec3 nextFwd = normalize(c2 - c1);
-
-              // Twist the billowing silk veil organically so thin razor-dark folds alternate with wide gossamer clouds!
-              float twist = sin(u * 12.56637 - uTime * 1.15) * 1.35 + clamp(cross(fwd, nextFwd).y * 20.0, -0.85, 0.85);
-              vec3 rt0 = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
-              vec3 up0 = cross(rt0, fwd);
-              vec3 rt = rt0 * cos(twist) + up0 * sin(twist);
-              vec3 up = -rt0 * sin(twist) + up0 * cos(twist);
-
-              float pinch = 0.55 + 0.65 * pow(0.5 + 0.5 * sin(u * 18.8495 - uTime * 2.1), 1.4);
-              float rad = (idx < 7.0 ? 0.55 : 2.95 * pinch);
-              // Curl-like billowing turbulence offset per bird!
-              vec3 billow = vec3(
-                sin(u * 31.4 + aSeed.w * 12.0 + uTime * 1.4),
-                cos(u * 25.1 - aSeed.w * 9.0 + uTime * 1.8),
-                sin(u * 18.8 + aSeed.w * 15.0 - uTime * 1.1)
-              ) * (idx < 7.0 ? 0.0 : 0.42 * pinch);
-              vec3 worldPos = c0 + rt * aSeed.y * rad + up * aSeed.z * rad + billow;
-
-              // Natural articulated 2-joint wing stroke: inner wing drives, outer primary feathers flex with phase lag!
-              float bScale = (idx < 7.0 ? 1.32 : (0.50 + 0.28 * aSeed.w));
-              vec3 lp = position * bScale;
-              float span = abs(lp.x) / max(bScale, 0.01);
-              float flapFreq = 12.5 + aSeed.w * 4.2;
-              float stroke = sin(uTime * flapFreq + aSeed.w * 28.0 - span * 3.4);
-              // Some birds glide briefly at top of arc!
-              float glide = 0.65 + 0.35 * sin(uTime * 1.6 + aSeed.w * 17.0);
-              lp.y += pow(span, 1.25) * stroke * 0.72 * glide;
-              lp.x *= (1.0 - abs(stroke) * 0.14);
-
-              vec3 wn = normalize(rt * normal.x + up * normal.y - fwd * normal.z);
-              vec3 sunDir = normalize(vec3(0.26, 0.088, -0.962));
-              vSunRim = clamp(max(dot(wn, sunDir), 0.0), 0.0, 1.0);
-              vIridesc = clamp(abs(dot(wn, up0)), 0.0, 1.0);
-
-              vec3 oriented = rt * lp.x + up * lp.y - fwd * lp.z;
-              vec4 mv = viewMatrix * vec4(worldPos + oriented, 1.0);
-              vDepth = clamp((-mv.z - 12.0) / 36.0, 0.0, 1.0);
+              vec3 p = uAnchor + position;
+              p.x += sin(uTime * 0.7 + aSeed.x) * 0.55;
+              p.y += cos(uTime * 0.9 + aSeed.x * 1.6) * 0.35;
+              p.z += fract(aSeed.z + uTime * 0.08) * 3.2 - 1.6;
+              vMix = aSeed.z;
+              vTwk = 0.5 + 0.5 * sin(uTime * 3.4 + aSeed.x * 5.0);
+              vec4 mv = modelViewMatrix * vec4(p, 1.0);
+              gl_PointSize = clamp(aSeed.y * 22.0 / max(-mv.z, 1.8), 1.5, 9.0);
               gl_Position = projectionMatrix * mv;
             }
           `,
           fragmentShader: `
             precision highp float;
-            varying float vSunRim, vDepth, vIridesc;
+            varying float vMix, vTwk;
+            uniform float uGain;
             void main() {
-              // Deep starling obsidian-indigo plumage + subtle iridescent violet-teal back sheen + warm sunset wing-rim!
-              vec3 inkBody = mix(vec3(0.004, 0.007, 0.014), vec3(0.014, 0.022, 0.032), vIridesc * 0.55);
-              vec3 sunRim  = vec3(0.58, 0.24, 0.08) * pow(vSunRim, 3.8) * 0.68;
-              vec3 haze    = vec3(0.18, 0.14, 0.14);
-              gl_FragColor = vec4(mix(inkBody + sunRim, haze, vDepth * 0.32), 1.0);
+              vec2 c = gl_PointCoord * 2.0 - 1.0;
+              float r2 = dot(c, c);
+              if (r2 > 1.0) discard;
+              vec3 col = mix(vec3(0.58, 0.72, 1.05), vec3(0.95, 0.76, 1.08), vMix);
+              col = mix(col, vec3(1.15, 0.56, 0.28), smoothstep(0.75, 1.0, vMix));
+              gl_FragColor = vec4(col * exp(-r2 * 5.2) * (0.45 + 0.55 * vTwk) * uGain * 0.75, 1.0);
             }
           `
         });
-        const flock = new THREE.Mesh(instGeo, birdMat);
+        const featherDust = new THREE.Points(fdGeo, fdMat);
+        featherDust.frustumCulled = false;
+        scene.add(featherDust);
+
+        // 4b. 28,000 PHOTOREALISTIC DISTANT PINPOINT STARLING MURMURATION (Anti-Aliased Curved V-Wing Bird-Glyph SDF in Fragment Shader — Silky BBC Wildlife Smoke-Wave Density, ZERO paper confetti!)
+        const BIRDS = 28000;
+        let bSeed = 4219;
+        const brnd = () => { bSeed = (bSeed * 16807) % 2147483647; return (bSeed - 1) / 2147483646; };
+        const flockPos = new Float32Array(BIRDS * 3);
+        const flockIdx = new Float32Array(BIRDS);
+        const seeds = new Float32Array(BIRDS * 4);
+        for (let i = 0; i < BIRDS; i++) {
+          flockIdx[i] = i;
+          const uBase = i / BIRDS;
+          // Box-Muller Gaussian cross-section: dense calligraphic ink-ribbon core + gossamer stray pinpoint birds along outer edges!
+          const gR = Math.sqrt(-2.0 * Math.log(Math.max(0.003, 1.0 - brnd() * 0.994))) * 0.44;
+          const gA = brnd() * Math.PI * 2;
+          seeds[i * 4]     = (uBase + (brnd() - 0.5) * 0.009 + 1.0) % 1.0;
+          seeds[i * 4 + 1] = Math.cos(gA) * gR * 1.48;
+          seeds[i * 4 + 2] = Math.sin(gA) * gR * 0.46;
+          seeds[i * 4 + 3] = brnd();
+        }
+        const flockGeo = new THREE.BufferGeometry();
+        flockGeo.setAttribute("position", new THREE.BufferAttribute(flockPos, 3));
+        flockGeo.setAttribute("aIdx", new THREE.BufferAttribute(flockIdx, 1));
+        flockGeo.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4));
+
+        const birdMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          uniforms: {
+            uTime: { value: 0 },
+            uCountVis: { value: 8000 },
+            uDpr: { value: 1.5 }
+          },
+          vertexShader: `
+            attribute vec4 aSeed;
+            attribute float aIdx;
+            uniform float uTime, uCountVis, uDpr;
+            varying float vFlap;
+            varying float vRoll;
+            varying float vDepth;
+            varying float vSun;
+            varying float vVis;
+
+            vec3 ribbonCenter(float u, float t, float band) {
+              float a = u * 6.2831853 + t * (band > 0.5 ? 0.19 : -0.16) + band * 2.1;
+              return vec3(
+                sin(a) * (15.5 + band * 3.8) + cos(a * 2.0 - t * 0.18) * 4.6 + 2.4,
+                5.4 + band * 1.4 + sin(a * 2.0 + t * 0.28) * 2.8 + cos(a * 3.0 - t * 0.34) * 1.15,
+                cos(a) * 5.8 - 17.5 - band * 4.2 + sin(a * 2.0) * 2.0
+              );
+            }
+
+            void main() {
+              vVis = step(aIdx, uCountVis);
+              if (vVis < 0.5) {
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                gl_PointSize = 0.0;
+                return;
+              }
+              float band = step(0.62, aSeed.w);
+              float u = fract(aSeed.x + uTime * (band > 0.5 ? 0.015 : 0.020));
+              vec3 c0 = ribbonCenter(u, uTime, band);
+              vec3 c1 = ribbonCenter(u + 0.008, uTime, band);
+              vec3 fwd = normalize(c1 - c0);
+
+              float twist = sin(u * 12.56637 - uTime * 0.95 + band * 1.7) * 1.45;
+              vec3 rt0 = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
+              vec3 up0 = cross(rt0, fwd);
+              vec3 rt = rt0 * cos(twist) + up0 * sin(twist);
+              vec3 up = -rt0 * sin(twist) + up0 * cos(twist);
+
+              float pinch = 0.45 + 0.72 * pow(0.5 + 0.5 * sin(u * 18.8495 - uTime * 1.75), 1.35);
+              float rad = (2.65 + band * 0.75) * pinch;
+              vec3 billow = vec3(
+                sin(u * 29.0 + aSeed.w * 14.0 + uTime * 1.1),
+                cos(u * 23.0 - aSeed.w * 11.0 + uTime * 1.4),
+                sin(u * 17.0 + aSeed.w * 18.0 - uTime * 0.9)
+              ) * (0.42 * pinch);
+
+              vec3 worldPos = c0 + rt * aSeed.y * rad + up * aSeed.z * rad + billow;
+              vec4 mv = viewMatrix * vec4(worldPos, 1.0);
+              float dist = max(-mv.z, 6.0);
+              vDepth = clamp((dist - 14.0) / 36.0, 0.0, 1.0);
+              vFlap  = sin(uTime * (9.5 + aSeed.w * 5.0) + aSeed.w * 37.0);
+              vRoll  = atan(fwd.y, fwd.x) * 0.35 + (aSeed.w - 0.5) * 0.45;
+              vSun   = clamp(0.5 + 0.5 * sin(u * 12.56 + aSeed.w * 6.0), 0.0, 1.0);
+
+              // Crisp photographic pinpoint starling silhouettes (3.6px .. 11.2px — unmistakable sweeping dark ink-smoke sky ribbons!)
+              gl_PointSize = clamp((195.0 / dist) * (0.72 + 0.54 * aSeed.w) * uDpr, 3.6, 11.2);
+              gl_Position = projectionMatrix * mv;
+            }
+          `,
+          fragmentShader: `
+            precision highp float;
+            varying float vFlap, vRoll, vDepth, vSun, vVis;
+            void main() {
+              if (vVis < 0.5) discard;
+              vec2 p = gl_PointCoord * 2.0 - 1.0;
+              float c = cos(vRoll), s = sin(vRoll);
+              p = mat2(c, -s, s, c) * p;
+
+              // Analytical anti-aliased curved V-wing bird silhouette SDF!
+              float ax = abs(p.x);
+              float wingArch = -0.16 + vFlap * 0.36 * pow(ax, 1.15) - 0.24 * ax * ax;
+              float thick = mix(0.22, 0.06, clamp(ax, 0.0, 1.0));
+              float dWing = abs(p.y - wingArch) - thick;
+              float spanMask = smoothstep(0.98, 0.68, ax);
+              float dBody = length(vec2(p.x * 1.85, (p.y + 0.03) * 1.4)) - 0.25;
+              float birdAlpha = max(smoothstep(0.14, -0.06, dWing) * spanMask, smoothstep(0.14, -0.05, dBody));
+              if (birdAlpha < 0.04) discard;
+
+              // Rich obsidian-indigo starling silhouettes catching subtle copper dusk warmth on turning waves!
+              vec3 darkPlume = vec3(0.012, 0.016, 0.038);
+              vec3 warmEdge  = vec3(0.26, 0.13, 0.14);
+              vec3 skyHaze   = vec3(0.16, 0.13, 0.19);
+              vec3 col = mix(mix(darkPlume, warmEdge, vSun * 0.24), skyHaze, vDepth * 0.34);
+              gl_FragColor = vec4(col, birdAlpha * mix(0.95, 0.68, vDepth));
+            }
+          `
+        });
+        const flock = new THREE.Points(flockGeo, birdMat);
         flock.frustumCulled = false;
         scene.add(flock);
-
-        // 10 Hero Foreground Coastal Gulls soaring nearer the crashing turquoise waves & lighthouse!
-        const gulls = [];
-        const gullMat = new THREE.MeshStandardMaterial({ color: 0xebe6dd, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide });
-        for (let g = 0; g < 10; g++) {
-          const gMesh = new THREE.Mesh(birdBase, gullMat);
-          gMesh.scale.setScalar(1.15 + (g % 3) * 0.22);
-          scene.add(gMesh);
-          gulls.push({
-            mesh: gMesh,
-            r: 4.5 + (g % 5) * 1.45,
-            y: -0.6 + (g % 4) * 1.35,
-            spd: 0.32 + (g % 3) * 0.09,
-            ph: (g / 10) * Math.PI * 2
-          });
-        }
 
         dom.innerHTML = `
           <div class="st-header-stack">
             <h1 class="st-headline" id="s5-h"></h1>
             <p class="st-sub" id="s5-s"></p>
           </div>
-          ${caliperHTML("TOPOLOGICAL k = 7")}
+          ${caliperHTML("TELEPHOTO 85mm → WIDE 24mm")}
           <p class="st-readout" id="s5-r" style="left:116px;bottom:76px;color:#ffe3b8"></p>
         `;
         const cal = dom.querySelector(".caliper-box");
-
-        function ribbonJS(u, t) {
-          const a = u * Math.PI * 2 + t * 0.24;
-          return new THREE.Vector3(
-            Math.sin(a) * 14.8 + Math.cos(a * 2.0 - t * 0.22) * 4.8 + 1.2,
-            4.8 + Math.sin(a * 2.0 + t * 0.34) * 3.1 + Math.cos(a * 3.0 - t * 0.38) * 1.35,
-            Math.cos(a) * 6.4 - 13.6 + Math.sin(a * 2.0) * 2.2
-          );
-        }
 
         return {
           scene, camera,
           update(s) {
             birdMat.uniforms.uTime.value = s.t;
+            birdMat.uniforms.uDpr.value = Math.min(window.devicePixelRatio || 1.5, 2.0);
+            noomoPlumageUniforms.uTime.value = s.t;
+            fdMat.uniforms.uTime.value = s.t;
             lhBeam.rotation.y = s.t * 0.55;
 
-            const kPull = s.k(1, 0, 4.8, Ease.io3);
-            birdMat.uniforms.uCountVis.value = s.beat === 0 ? 7 : Math.floor(lerp(7, BIRDS, Ease.in3(kPull)));
+            const kPull = s.k(1, 0, 4.6, Ease.io3);
+            birdMat.uniforms.uCountVis.value = Math.floor(lerp(6800, BIRDS, Ease.io3(kPull)));
 
-            // Update 10 soaring foreground coastal seagulls circling near the lighthouse & waves
-            gulls.forEach((g) => {
-              const ga = g.ph + s.t * g.spd;
-              const gx = -5.5 + Math.cos(ga) * g.r;
-              const gz = -4.5 + Math.sin(ga) * (g.r * 0.72);
-              const gy = g.y + Math.sin(s.t * 1.1 + g.ph) * 0.45;
-              g.mesh.visible = kPull > 0.25;
-              g.mesh.position.set(gx, gy, gz);
-              g.mesh.rotation.set(0.08 * Math.sin(s.t * 2 + g.ph), -ga, 0.28);
+            // Hero Lead Bird glides gracefully on an elevated coastal thermal in front of the stone lighthouse & sunset!
+            const leadPos = new THREE.Vector3(
+              -0.45 + Math.sin(s.t * 0.42) * 0.65 + s.mouse.x * 0.45,
+               2.45 + Math.cos(s.t * 0.65) * 0.24 + s.mouse.y * 0.25,
+              -0.65 + Math.cos(s.t * 0.36) * 0.45
+            );
+            fdMat.uniforms.uAnchor.value.copy(leadPos);
+            fdMat.uniforms.uGain.value = lerp(1.0, 0.42, kPull);
+
+            // Animate all 5 sculpted articulated 3D iridescent hero birds with natural 2-joint phase-lagged wingbeats!
+            heroBirds.forEach((b, idx) => {
+              const sp = b.spec;
+              if (sp.isLead) {
+                const bobY = Math.sin(s.t * 1.45 + sp.phase) * 0.14;
+                const driftX = Math.cos(s.t * 0.85 + sp.phase) * 0.12;
+                // Slightly spread formation as camera pulls out to wide shot!
+                const spread = lerp(1.0, 1.85, kPull);
+                b.root.position.set(
+                  leadPos.x + sp.offset.x * spread + driftX,
+                  leadPos.y + sp.offset.y * spread + bobY,
+                  leadPos.z + sp.offset.z * spread
+                );
+                // Flying diagonally toward viewer's right-front so sculpted profile, head, wings & iridescent sheen catch the sunset!
+                const yaw = -1.08 + Math.sin(s.t * 0.55 + sp.phase) * 0.10 + s.mouse.x * 0.16;
+                const bank = 0.22 + Math.sin(s.t * 0.72 + sp.phase) * 0.10;
+                const pitch = 0.06 + Math.cos(s.t * 1.45 + sp.phase) * 0.06;
+                b.root.rotation.set(pitch, yaw, bank);
+              } else {
+                // Mid-ground hero birds wheeling in wide arcs around the red-and-white stone lighthouse!
+                const ang = sp.phase + s.t * sp.spd;
+                const px = -5.2 + Math.cos(ang) * sp.orbitR;
+                const pz = -5.4 + Math.sin(ang) * (sp.orbitR * 0.68);
+                const py = sp.orbitY + Math.sin(s.t * 0.9 + sp.phase) * 0.42;
+                b.root.position.set(px, py, pz);
+                b.root.rotation.set(0.04, -ang + Math.PI, 0.30);
+                b.root.visible = kPull > 0.12;
+              }
+              // Natural two-joint articulated wingbeat: inner shoulder leads, outer primary wrist lags by 0.85 rad!
+              const wPhase = s.t * sp.flapRate + sp.phase;
+              const innerAngle = Math.sin(wPhase) * 0.44 + 0.06;
+              const outerAngle = Math.sin(wPhase - 0.85) * 0.36;
+              b.leftWing.shoulder.rotation.z  = -innerAngle;
+              b.leftWing.wrist.rotation.z     = -outerAngle;
+              b.rightWing.shoulder.rotation.z =  innerAngle;
+              b.rightWing.wrist.rotation.z    =  outerAngle;
+              b.tailGrp.rotation.x = Math.sin(wPhase * 0.5) * 0.08;
             });
 
-            const uLead = (0.50 + s.t * 0.019) % 1;
-            const p7 = ribbonJS(uLead, s.t);
+            // TRUE CINEMATIC NEAR-FAR DOLLY-ZOOM STRETCH ("近景远景拉伸"):
+            // Beat 0: Telephoto 24° macro compression 4.1m beside the 3 sculpted iridescent hero birds, pulling the distant lighthouse & sunset huge behind them!
+            // Beat 1: Simultaneous pullback (4.1m -> 17.6m) + wide-angle FOV stretch (24° -> 54°), decompressing into the full ocean, stone lighthouse & 28,000-bird sky!
+            const closeCam = new THREE.Vector3(leadPos.x + 1.05 + s.mouse.x * 0.65, leadPos.y - 0.18 + s.mouse.y * 0.32, leadPos.z + 4.35);
+            const closeLook = new THREE.Vector3(leadPos.x - 0.45, leadPos.y + 0.06, leadPos.z - 0.85);
+            const wideCam = new THREE.Vector3(3.15 + s.mouse.x * 2.1, -0.55 + s.mouse.y * 0.68, 17.2);
+            const wideLook = new THREE.Vector3(-2.15, 1.05, -7.8);
 
-            const closeCam = p7.clone().add(new THREE.Vector3(0.2, 0.35, 3.1));
-            const wideCam = new THREE.Vector3(3.1 + s.mouse.x * 2.0, -0.75 + s.mouse.y * 0.65, 16.8);
-            const wideLook = new THREE.Vector3(-2.3, 0.72, -7.2);
-
+            camera.fov = lerp(24.0, 54.0, kPull);
             camera.aspect = ctx.aspect;
             camera.position.lerpVectors(closeCam, wideCam, kPull);
-            camera.lookAt(p7.clone().lerp(wideLook, kPull));
+            camera.lookAt(closeLook.lerp(wideLook, kPull));
             camera.updateProjectionMatrix();
             oceanSys.update(s.t, camera.position, sunVec);
 
+            const mmEq = Math.round(lerp(85, 28, kPull));
             if (s.beat === 0) {
               dom.querySelector("#s5-h").textContent = pick(s, "没有头鸟，没有全局蓝图。", "No leader. No master blueprint.");
-              dom.querySelector("#s5-s").textContent = pick(s, "每一只三维椋鸟只遵守一条局部铁律：对齐身边最近的 7 只邻居。", "Every starling obeys one local rule: align with its 7 nearest neighbors.");
-              dom.querySelector("#s5-r").textContent = "LOCAL TOPOLOGICAL RULE: k = 7  ·  ZERO CENTRAL CONTROL";
-              cal.style.opacity = "0.92";
-              cal.style.left = "740px"; cal.style.top = "350px";
-              cal.style.width = "440px"; cal.style.height = "350px";
+              dom.querySelector("#s5-s").textContent = pick(s, "长焦近景锁定精雕虹彩飞鸟的每一片羽翼：每一只个体只对齐身边最近的 7 位邻居。", "Telephoto close-up on sculpted iridescent wings: every bird aligns with just 7 neighbors.");
+              dom.querySelector("#s5-r").textContent = `DOLLY-ZOOM NEAR LOCK · LENS ${mmEq}mm (FOV 24°) · LOCAL TOPOLOGICAL RULE k = 7`;
+              cal.style.opacity = "0.86";
+              cal.style.left = "640px"; cal.style.top = "310px";
+              cal.style.width = "640px"; cal.style.height = "420px";
             } else {
-              dom.querySelector("#s5-h").textContent = pick(s, "一万六千只飞鸟，像同一匹丝绸那样转身。", "Sixteen thousand birds turn as one bolt of silk.");
-              dom.querySelector("#s5-s").textContent = pick(s, "越过海岸灯塔与金色波涛：震撼的宏观秩序，往往只是极简局部耦合的涌现。", "Above the lighthouse and golden sea, macro-order emerges from local coupling.");
-              dom.querySelector("#s5-r").textContent = "SCALE-FREE CORRELATION LENGTH ξ ≈ L  ·  N = 16,000 STARLINGS";
+              dom.querySelector("#s5-h").textContent = pick(s, "两万八千只飞鸟，像同一匹丝绸那样转身。", "Twenty-eight thousand birds turn as one bolt of silk.");
+              dom.querySelector("#s5-s").textContent = pick(s, "镜头近远景同步拉伸（24°→54°）：越过红白石砌灯塔与碧色浪涛，看见宏观涌现的完整天幕。", "Near-to-far dolly-zoom stretch (24° → 54°): macro order opens across lighthouse, sea & sky.");
+              dom.querySelector("#s5-r").textContent = `DOLLY-ZOOM STRETCH · LENS ${mmEq}mm (FOV ${camera.fov.toFixed(0)}°) · N = 28,000 STARLINGS`;
               cal.style.opacity = Math.max(0, 1 - kPull * 1.6).toFixed(3);
             }
           }
@@ -6591,81 +6967,265 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         prismEdges.position.copy(prismOuter.position);
         rotaryStage.add(prismEdges);
 
-        // True Internal Tapered Spectral Beam Fanning Inside the Crystal Prism!
+        // True Internal Tapered Coherent Laser Path + Secondary TIR Glint Inside the SF11 Flint-Glass Prism!
         const innerCoreMat = new THREE.ShaderMaterial({
           transparent: true,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           side: THREE.DoubleSide,
-          uniforms: { uDisp: { value: 0 } },
+          uniforms: { uDisp: { value: 0 }, uTime: { value: 0 } },
           vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
           fragmentShader: `
             precision highp float;
             varying vec2 vUv;
-            uniform float uDisp;
+            uniform float uDisp, uTime;
             vec3 spec(float u) {
               vec3 c = 0.5 + 0.5 * cos(6.28318 * (u * 0.82 + vec3(0.0, 0.33, 0.67)));
-              return pow(max(c, 0.0), vec3(1.6)) * vec3(1.4, 1.2, 1.5);
+              return pow(max(c, 0.0), vec3(1.55)) * vec3(1.55, 1.32, 1.65);
             }
             void main() {
-              float halfW = mix(0.06, 0.38, vUv.x * uDisp);
-              float dy = (vUv.y - 0.5) / max(halfW, 0.03);
-              float beam = exp(-dy * dy * 2.2) * smoothstep(0.0, 0.12, vUv.x) * smoothstep(1.0, 0.88, vUv.x);
-              vec3 col = mix(vec3(1.1, 1.12, 1.22), spec(clamp(0.5 - dy * 0.48, 0.0, 1.0)), vUv.x * uDisp);
-              gl_FragColor = vec4(col * beam * 0.85, 1.0);
+              // Tight collimated coherent laser entering left facet -> refracting and gently spreading toward exit facet
+              float halfW = mix(0.024, 0.30, pow(vUv.x, 1.15) * uDisp);
+              float dy = (vUv.y - 0.5) / max(halfW, 0.018);
+              float core = exp(-dy * dy * 14.0) * 2.25;
+              float sheath = exp(-dy * dy * 2.4) * 0.68;
+              // Faint secondary total-internal-reflection (TIR) laser echo angling toward the prism rear face
+              float tirY = 0.5 - (vUv.x - 0.58) * 0.62;
+              float tirBeam = exp(-pow((vUv.y - tirY) / 0.035, 2.0)) * smoothstep(0.45, 0.65, vUv.x) * 0.42;
+              float ends = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.90, vUv.x);
+              vec3 col = mix(vec3(1.45, 1.52, 1.72), spec(clamp(0.5 - dy * 0.44, 0.0, 1.0)), vUv.x * uDisp);
+              vec3 tirCol = vec3(0.55, 0.86, 1.35) * tirBeam;
+              gl_FragColor = vec4((col * (core + sheath) + tirCol) * ends, 1.0);
             }
           `
         });
-        const innerBeamGeo = new THREE.PlaneGeometry(1.18, 0.52);
-        const innerCore1 = new THREE.Mesh(innerBeamGeo, innerCoreMat);
-        const innerCore2 = new THREE.Mesh(innerBeamGeo, innerCoreMat);
-        innerCore2.rotation.x = Math.PI / 2;
+        const innerBeamGeo = new THREE.PlaneGeometry(1.24, 0.56);
         const innerCore = new THREE.Group();
-        innerCore.add(innerCore1, innerCore2);
+        for (let a = 0; a < 3; a++) {
+          const ic = new THREE.Mesh(innerBeamGeo, innerCoreMat);
+          ic.rotation.x = (a / 3) * Math.PI;
+          innerCore.add(ic);
+        }
         innerCore.position.set(0.0, 0.54, 0.0);
         scene.add(innerCore);
 
         // Dark architectural optical-lab rear wall with subtle vertical brass/slate fluting
-        const labWall = new THREE.Mesh(new THREE.PlaneGeometry(24, 12), mats.castIron({ color: 0x070a10, roughness: 0.78 }));
+        const labWall = new THREE.Mesh(new THREE.PlaneGeometry(24, 12), mats.castIron({ color: 0x05070c, roughness: 0.78 }));
         labWall.position.set(0, 3.2, -5.2);
         scene.add(labWall);
 
-        // 4. Incident Collimated White Beam (3D crossed volumetric shaft)
+        // 4. PHOTOREALISTIC COHERENT SUPERCONTINUUM LASER SHAFT (3-Plane 3D Filament Core + Volumetric Tyndall Air Scattering + Grazing Entry Reflection!)
         const beamMat = new THREE.ShaderMaterial({
           transparent: true,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           side: THREE.DoubleSide,
-          uniforms: { uIntensity: { value: 1.0 } },
+          uniforms: { uIntensity: { value: 1.0 }, uTime: { value: 0.0 } },
           vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
           fragmentShader: `
             precision highp float;
             varying vec2 vUv;
-            uniform float uIntensity;
+            uniform float uIntensity, uTime;
+            float hash21(vec2 p) {
+              p = fract(p * vec2(123.34, 456.21));
+              p += dot(p, p + 45.32);
+              return fract(p.x * p.y);
+            }
+            float noise(vec2 p) {
+              vec2 i = floor(p), f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+                f.y
+              );
+            }
             void main() {
-              float core = exp(-pow((vUv.y - 0.5) / 0.09, 2.0)) * 2.4 + exp(-abs(vUv.y - 0.5) * 8.0) * 0.45;
-              float ends = smoothstep(0.0, 0.06, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
-              gl_FragColor = vec4(vec3(1.15, 1.16, 1.24) * core * ends * uIntensity, 1.0);
+              float d = abs(vUv.y - 0.5);
+              // Razor-sharp incandescent laser filament core + narrow collimated corona + atmospheric Tyndall scatter sheath
+              float filament = exp(-pow(d / 0.019, 2.0)) * 5.2;
+              float waist    = exp(-pow(d / 0.068, 2.0)) * 1.15;
+              float tyndallN = 0.62 + 0.38 * noise(vec2(vUv.x * 11.0 - uTime * 0.45, vUv.y * 8.0 + uTime * 0.16));
+              float tyndall  = exp(-d * 10.5) * 0.36 * tyndallN;
+              // Coherent micro-speckle shimmer along optical axis
+              float speckle = 0.94 + 0.06 * sin(vUv.x * 92.0 - uTime * 3.8);
+              float ends = smoothstep(0.0, 0.035, vUv.x) * smoothstep(1.0, 0.96, vUv.x);
+              vec3 coreCol   = vec3(1.55, 1.58, 1.72);
+              vec3 sheathCol = vec3(0.72, 0.92, 1.38);
+              vec3 col = (coreCol * filament + mix(sheathCol, coreCol, 0.55) * waist + sheathCol * tyndall) * speckle * ends * uIntensity;
+              gl_FragColor = vec4(col, 1.0);
             }
           `
         });
         const inBeamGrp = new THREE.Group();
-        const bPlaneGeo = new THREE.PlaneGeometry(2.35, 0.34);
-        const bp1 = new THREE.Mesh(bPlaneGeo, beamMat);
-        const bp2 = new THREE.Mesh(bPlaneGeo, beamMat);
-        bp2.rotation.x = Math.PI / 2;
-        inBeamGrp.add(bp1, bp2);
-        inBeamGrp.position.set(-1.92, 0.54, 0.09);
+        const bPlaneGeo = new THREE.PlaneGeometry(2.38, 0.42);
+        for (let a = 0; a < 3; a++) {
+          const bp = new THREE.Mesh(bPlaneGeo, beamMat);
+          bp.rotation.x = (a / 3) * Math.PI;
+          inBeamGrp.add(bp);
+        }
+        inBeamGrp.position.set(-1.90, 0.54, 0.09);
         inBeamGrp.rotation.z = 0.045;
         inBeamGrp.rotation.y = 0.05;
         scene.add(inBeamGrp);
 
-        // 5. RIGHT ASSEMBLY: Curved Porcelain & Brass Fraunhofer Wavelength Screen + 28 3D Spectral Ribbons!
+        // Subtle Fresnel surface-reflected coherent laser ray glancing off the prism entry facet!
+        const reflBeamMat = new THREE.ShaderMaterial({
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+          uniforms: { uGain: { value: 0.34 } },
+          vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `
+            precision highp float; varying vec2 vUv; uniform float uGain;
+            void main() {
+              float core = exp(-pow((vUv.y - 0.5) / 0.025, 2.0)) * 2.4 + exp(-abs(vUv.y - 0.5) * 14.0) * 0.32;
+              float fade = smoothstep(0.0, 0.04, vUv.x) * pow(1.0 - vUv.x, 1.35);
+              gl_FragColor = vec4(vec3(0.92, 1.05, 1.35) * core * fade * uGain, 1.0);
+            }
+          `
+        });
+        const reflGeo = new THREE.PlaneGeometry(2.1, 0.22);
+        reflGeo.translate(1.05, 0, 0);
+        const reflBeam = new THREE.Group();
+        const rb1 = new THREE.Mesh(reflGeo, reflBeamMat);
+        const rb2 = new THREE.Mesh(reflGeo, reflBeamMat);
+        rb2.rotation.x = Math.PI / 2;
+        reflBeam.add(rb1, rb2);
+        scene.add(reflBeam);
+
+        // 4b. BLINDING 6-POINT OPTICAL DIFFRACTION STARBURST FLARES ON PRISM ENTRY & EXIT FACETS!
+        function makeLaserStarburst(tintVec, size) {
+          const mat = new THREE.ShaderMaterial({
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            depthTest: false,
+            uniforms: { uTint: { value: tintVec }, uGain: { value: 1.0 }, uTime: { value: 0.0 } },
+            vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+            fragmentShader: `
+              precision highp float;
+              varying vec2 vUv;
+              uniform vec3 uTint;
+              uniform float uGain, uTime;
+              void main() {
+                vec2 p = vUv * 2.0 - 1.0;
+                float r = length(p);
+                if (r > 1.0) discard;
+                float ang = atan(p.y, p.x);
+                // Blinding hot pinpoint + optical Airy halo + 6-blade aperture diffraction spikes + horizontal anamorphic streak!
+                float core  = exp(-r * r * 145.0) * 3.8;
+                float halo  = exp(-r * 6.5) * 0.72;
+                float star6 = pow(abs(cos(ang * 3.0 + 0.22)), 26.0) * exp(-r * 3.2) * 1.45;
+                float streak = exp(-abs(p.y) * 28.0) * exp(-abs(p.x) * 2.3) * 1.15;
+                float pulse = 0.94 + 0.06 * sin(uTime * 5.2);
+                vec3 col = (vec3(1.65, 1.68, 1.80) * core + uTint * (halo + star6 + streak)) * pulse * uGain * smoothstep(1.0, 0.55, r);
+                gl_FragColor = vec4(col, 1.0);
+              }
+            `
+          });
+          const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+          m.renderOrder = 15;
+          return { mesh: m, mat };
+        }
+        const entryFlare = makeLaserStarburst(new THREE.Vector3(0.88, 1.02, 1.38), 1.35);
+        const exitFlare  = makeLaserStarburst(new THREE.Vector3(1.22, 0.92, 1.35), 1.48);
+        scene.add(entryFlare.mesh, exitFlare.mesh);
+
+        // Live chromatic optical bounce light painting the Zeiss brass goniometer & marble bench below!
+        const laserBounceLight = new THREE.PointLight(0x88ccff, 2.6, 6.5, 1.6);
+        laserBounceLight.position.set(0.15, 0.72, 0.28);
+        scene.add(laserBounceLight);
+
+        // 4c. 450 ILLUMINATED DARKROOM TYNDALL DUST MOTES (Sparkling ONLY inside the incident laser & spectral fan!)
+        const DUST_N = 450;
+        const dustPos = new Float32Array(DUST_N * 3);
+        const dustAttr = new Float32Array(DUST_N * 3); // x: phase, y: size, z: zone (0=incident, 1=fan)
+        let dSeed = 9187;
+        const drnd = () => { dSeed = (dSeed * 16807) % 2147483647; return (dSeed - 1) / 2147483646; };
+        for (let i = 0; i < DUST_N; i++) {
+          const inIncident = i < 110;
+          if (inIncident) {
+            dustPos[i * 3]     = -3.05 + drnd() * 2.25;
+            dustPos[i * 3 + 1] = 0.54 + (drnd() - 0.5) * 0.36;
+            dustPos[i * 3 + 2] = 0.08 + (drnd() - 0.5) * 0.36;
+            dustAttr[i * 3 + 2] = 0.0;
+          } else {
+            const frac = 0.05 + drnd() * 0.94;
+            const x = 0.12 + frac * 4.05;
+            const spreadY = 0.14 + frac * 1.15;
+            const spreadZ = 0.18 + frac * 0.62;
+            dustPos[i * 3]     = x;
+            dustPos[i * 3 + 1] = 0.56 + (drnd() - 0.5) * 2.0 * spreadY;
+            dustPos[i * 3 + 2] = (drnd() - 0.5) * 2.0 * spreadZ;
+            dustAttr[i * 3 + 2] = 1.0;
+          }
+          dustAttr[i * 3]     = drnd() * Math.PI * 2;
+          dustAttr[i * 3 + 1] = 0.55 + drnd() * 1.45;
+        }
+        const dustGeo = new THREE.BufferGeometry();
+        dustGeo.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+        dustGeo.setAttribute("aDust", new THREE.BufferAttribute(dustAttr, 3));
+        const dustMat = new THREE.ShaderMaterial({
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          uniforms: { uTime: { value: 0 }, uDisp: { value: 0 } },
+          vertexShader: `
+            attribute vec3 aDust;
+            uniform float uTime, uDisp;
+            varying vec3 vCol;
+            varying float vVis;
+            vec3 spec(float u) {
+              vec3 c = 0.5 + 0.5 * cos(6.28318 * (u * 0.82 + vec3(0.0, 0.33, 0.67)));
+              return pow(max(c, 0.0), vec3(1.5)) * vec3(1.5, 1.35, 1.65);
+            }
+            void main() {
+              vec3 p = position;
+              p.x += sin(uTime * 0.38 + aDust.x) * 0.09;
+              p.y += cos(uTime * 0.44 + aDust.x * 1.7) * 0.07;
+              p.z += sin(uTime * 0.31 + aDust.x * 2.3) * 0.07;
+              if (aDust.z < 0.5) {
+                // Illuminated only when crossing the tight incident laser shaft!
+                float r2 = pow(p.y - 0.54, 2.0) + pow(p.z - 0.09, 2.0);
+                vVis = exp(-r2 * 44.0) * (0.55 + 0.45 * sin(uTime * 4.2 + aDust.x * 7.0));
+                vCol = vec3(1.25, 1.32, 1.55);
+              } else {
+                // Illuminated only inside the diverging chromatic spectral fan!
+                float xFrac = clamp((p.x - 0.12) / 4.05, 0.0, 1.0);
+                float fanH = mix(0.08, 0.78 * xFrac + 0.12, uDisp);
+                float dy = (p.y - 0.56) / max(fanH, 0.05);
+                float dz = p.z / (0.14 + 0.24 * xFrac);
+                float inside = exp(-dy * dy * 1.65 - dz * dz * 2.8);
+                float uSpec = clamp(0.5 - dy * 0.45, 0.0, 1.0);
+                vVis = inside * (0.35 + 0.65 * uDisp) * (0.52 + 0.48 * sin(uTime * 3.8 + aDust.x * 9.0));
+                vCol = mix(vec3(1.15, 1.22, 1.45), spec(uSpec), uDisp);
+              }
+              vec4 mv = modelViewMatrix * vec4(p, 1.0);
+              gl_PointSize = clamp(aDust.y * 22.0 / max(-mv.z, 1.5), 1.5, 9.0);
+              gl_Position = projectionMatrix * mv;
+            }
+          `,
+          fragmentShader: `
+            precision highp float;
+            varying vec3 vCol;
+            varying float vVis;
+            void main() {
+              vec2 c = gl_PointCoord * 2.0 - 1.0;
+              float r2 = dot(c, c);
+              if (r2 > 1.0) discard;
+              float glow = exp(-r2 * 4.8);
+              gl_FragColor = vec4(vCol * glow * vVis * 1.45, 1.0);
+            }
+          `
+        });
+        const dustPoints = new THREE.Points(dustGeo, dustMat);
+        scene.add(dustPoints);
+
+        // 5. RIGHT ASSEMBLY: Curved Porcelain & Brass Fraunhofer Wavelength Screen + 36 Razor-Crisp 3D Spectral Laser Shafts!
         const screenRadius = 4.65;
         const screenArc = 0.68;
         const screenCenter = new THREE.Vector3(-0.35, 0.52, 0);
 
-        // Bake Fraunhofer scale + subtle rainbow detector band onto porcelain screen
+        // Bake Fraunhofer nanometer scale + dark Fraunhofer absorption lines (C/D/E/F/G) + feathered optical spectrum!
         const scrCv = document.createElement("canvas");
         scrCv.width = 1024; scrCv.height = 512;
         const scrTex = tex.upgradeCanvasTexture(scrCv, true);
@@ -6690,21 +7250,35 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             g.fillText(nm + " nm", 48, y + 7);
           }
           if (dispAmt > 0.01) {
-            // Softly feathered optical Gaussian projection spot (zero hard rectangular sticker!)
+            // Softly feathered optical Gaussian projection spot aligned cleanly with 400nm (Violet top) -> 700nm (Red bottom)!
             for (let y = 64; y < 448; y += 3) {
-              const u = 1.0 - clamp((y - 80) / 352, 0, 1);
-              const vEnv = Math.exp(-Math.pow((u - 0.5) / 0.46, 4.0));
-              const [r, gr, b] = spectralRGB(u);
+              const u = clamp((y - 76) / 360, 0, 1); // 0 = 400nm Violet (top), 1 = 700nm Red (bottom) -> pass (1-u) to spectralRGB (0=Red, 1=Violet)
+              const vEnv = Math.exp(-Math.pow((u - 0.5) / 0.45, 4.0));
+              const [r, gr, b] = spectralRGB(1.0 - u);
               const grad = g.createLinearGradient(180, y, 880, y);
-              const colStr = `${Math.min(255, r * 195)|0}, ${Math.min(255, gr * 195)|0}, ${Math.min(255, b * 200)|0}`;
-              const aMax = (0.62 * dispAmt * vEnv).toFixed(3);
+              const colStr = `${Math.min(255, r * 220)|0}, ${Math.min(255, gr * 220)|0}, ${Math.min(255, b * 230)|0}`;
+              const aMax = (0.76 * dispAmt * vEnv).toFixed(3);
               grad.addColorStop(0.0, `rgba(${colStr}, 0)`);
-              grad.addColorStop(0.22, `rgba(${colStr}, ${aMax})`);
-              grad.addColorStop(0.78, `rgba(${colStr}, ${aMax})`);
+              grad.addColorStop(0.20, `rgba(${colStr}, ${aMax})`);
+              grad.addColorStop(0.80, `rgba(${colStr}, ${aMax})`);
               grad.addColorStop(1.0, `rgba(${colStr}, 0)`);
               g.fillStyle = grad;
               g.fillRect(180, y, 700, 4);
             }
+            // Crisp Fraunhofer dark spectral absorption lines (C 656nm, D 589nm, E 527nm, F 486nm, G 431nm)!
+            const fraunhofer = [
+              { label: "G", nm: 431 }, { label: "F", nm: 486 }, { label: "E", nm: 527 },
+              { label: "D", nm: 589 }, { label: "C", nm: 656 }
+            ];
+            g.font = "700 17px Menlo, monospace";
+            fraunhofer.forEach(({ label, nm }) => {
+              const fy = 76 + ((nm - 400) / 300) * 360;
+              g.strokeStyle = `rgba(12, 14, 22, ${(0.56 * dispAmt).toFixed(3)})`;
+              g.lineWidth = 2.6;
+              g.beginPath(); g.moveTo(225, fy); g.lineTo(835, fy); g.stroke();
+              g.fillStyle = `rgba(22, 26, 36, ${(0.78 * dispAmt).toFixed(3)})`;
+              g.fillText(label, 854, fy + 5);
+            });
           }
           g.restore();
           scrTex.needsUpdate = true;
@@ -6716,7 +7290,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           arcGeo,
           new THREE.MeshPhysicalMaterial({
             map: scrTex, side: THREE.DoubleSide, roughness: 0.28, clearcoat: 0.45,
-            emissive: 0xffffff, emissiveMap: scrTex, emissiveIntensity: 0.35
+            emissive: 0xffffff, emissiveMap: scrTex, emissiveIntensity: 0.38
           })
         );
         screenMesh.position.copy(screenCenter);
@@ -6743,12 +7317,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           scene.add(post);
         });
 
-        // 28 3D Volumetric Spectral Light Ribbons fanning from prism exit facet to porcelain screen!
-        const N_RAYS = 28;
+        // 36 Razor-Crisp Volumetric Coherent Spectral Laser Shafts fanning from prism exit facet to porcelain screen!
+        const N_RAYS = 36;
         const rayGroup = new THREE.Group();
         scene.add(rayGroup);
         const rays = [];
-        const rayBaseGeo = new THREE.PlaneGeometry(1, 0.14);
+        const rayBaseGeo = new THREE.PlaneGeometry(1, 0.13);
         rayBaseGeo.translate(0.5, 0, 0);
 
         for (let i = 0; i < N_RAYS; i++) {
@@ -6762,19 +7336,25 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             uniforms: {
               uCol: { value: new THREE.Color(r, g, b) },
               uDisp: { value: 0 },
-              uGain: { value: 0.26 }
+              uGain: { value: 0.26 },
+              uTime: { value: 0 }
             },
             vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
             fragmentShader: `
               precision highp float;
               varying vec2 vUv;
               uniform vec3 uCol;
-              uniform float uDisp, uGain;
+              uniform float uDisp, uGain, uTime;
               void main() {
-                float prof = exp(-pow((vUv.y - 0.5) / 0.22, 2.0));
-                float fade = smoothstep(0.0, 0.04, vUv.x) * (1.0 - 0.25 * vUv.x);
-                vec3 c = mix(vec3(0.95, 0.96, 1.02), uCol, uDisp);
-                gl_FragColor = vec4(c * prof * fade * uGain, 1.0);
+                float d = abs(vUv.y - 0.5);
+                // Crisp coherent laser filament + softer Tyndall scatter sheath, terminating cleanly flush at the porcelain screen!
+                float core   = exp(-pow(d / 0.052, 2.0)) * 2.05;
+                float sheath = exp(-pow(d / 0.22, 2.0)) * 0.56;
+                float fade   = smoothstep(0.0, 0.03, vUv.x) * smoothstep(1.0, 0.90, vUv.x);
+                float tyn    = 0.90 + 0.10 * sin(vUv.x * 26.0 - uTime * 2.2);
+                vec3 cCore = mix(vec3(1.42, 1.44, 1.56), mix(uCol * 1.45, vec3(1.25), 0.22), uDisp);
+                vec3 cSheath = mix(vec3(0.88, 0.96, 1.15), uCol, uDisp);
+                gl_FragColor = vec4((cCore * core + cSheath * sheath) * fade * tyn * uGain, 1.0);
               }
             `
           });
@@ -6812,28 +7392,43 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             rotaryStage.rotation.y = prismYaw;
             prismGlassMat.uniforms.uDisp.value = disp;
             innerCoreMat.uniforms.uDisp.value = disp;
+            innerCoreMat.uniforms.uTime.value = s.t;
+            beamMat.uniforms.uTime.value = s.t;
+            dustMat.uniforms.uTime.value = s.t;
+            dustMat.uniforms.uDisp.value = disp;
             innerCore.position.set(-0.32, 0.55, 0.02);
             innerCore.rotation.y = (prismYaw - 0.52) * -0.18;
 
-            // Update all 28 3D spectral rays fanning in 3D pitch & azimuth
+            // Update prism entry & exit diffraction starburst flares + glancing Fresnel reflection ray!
+            const entryPos = new THREE.Vector3(-0.84, 0.55, 0.08);
             const exitOrigin = new THREE.Vector3(
               -0.35 + Math.cos(prismYaw * 0.35) * 0.48,
               0.56,
               -Math.sin(prismYaw * 0.35) * 0.22
             );
+            reflBeam.position.copy(entryPos);
+            reflBeam.rotation.set(0, 2.08 + (prismYaw - 0.52) * 1.4, 0.24);
+
+            // Live chromatic bounce light shifts from cool supercontinuum white -> rich spectral iridescence
+            laserBounceLight.color.setHSL(0.56 - disp * 0.22 + Math.sin(s.t * 0.7) * 0.06, 0.65 * disp + 0.15, 0.62);
+            laserBounceLight.intensity = lerp(1.9, 3.8, disp);
+            laserBounceLight.position.set(exitOrigin.x + 0.35, 0.68, exitOrigin.z + 0.42);
+
+            // Update all 36 coherent 3D spectral laser shafts (u=1 Violet 400nm pitched UP -> u=0 Red 700nm pitched DOWN, matching the curved Fraunhofer arc!)
             for (let i = 0; i < N_RAYS; i++) {
               const { holder, rMat, u } = rays[i];
               holder.position.copy(exitOrigin);
               holder.position.y += (u - 0.5) * 0.16 * disp;
-              const pitch = lerp(-0.02, (u - 0.5) * -0.34, disp) - (prismYaw - 0.52) * 0.28;
+              const pitch = lerp(-0.02, (u - 0.5) * 0.34, disp) - (prismYaw - 0.52) * 0.28;
               const yaw = (prismYaw - 0.52) * -0.42 + (u - 0.5) * 0.08 * disp;
               holder.rotation.set(0, yaw, pitch);
-              holder.scale.set(4.18, lerp(0.35, 1.35, disp), lerp(0.35, 1.35, disp));
+              holder.scale.set(3.96, lerp(0.35, 1.32, disp), lerp(0.35, 1.32, disp));
               rMat.uniforms.uDisp.value = disp;
-              rMat.uniforms.uGain.value = lerp(0.08, 0.24, disp);
+              rMat.uniforms.uGain.value = lerp(0.08, 0.23, disp);
+              rMat.uniforms.uTime.value = s.t;
             }
 
-            // Kinetic beat choreography: Beat 0 tight macro inspect across the Zeiss silvered vernier dial & loupe -> Beat 1 sweeps wide as 28 spectral rays flood the porcelain arc!
+            // Kinetic beat choreography: Beat 0 tight macro inspect across the Zeiss silvered vernier dial & loupe -> Beat 1 sweeps wide as 36 coherent spectral laser shafts flood the porcelain arc!
             const camX = lerp(-0.85, 0.38, k) + s.mouse.x * 0.45;
             const camY = lerp(1.58, 2.25, k) + s.mouse.y * 0.25;
             const camZ = lerp(4.85, 7.25, k);
@@ -6843,14 +7438,25 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             camera.updateProjectionMatrix();
             prismGlassMat.uniforms.uCamPos.value.copy(camera.position);
 
+            // Billboard optical starburst flares cleanly toward active camera!
+            entryFlare.mesh.position.copy(entryPos);
+            entryFlare.mesh.lookAt(camera.position);
+            entryFlare.mat.uniforms.uTime.value = s.t;
+            entryFlare.mat.uniforms.uGain.value = 1.05;
+
+            exitFlare.mesh.position.copy(exitOrigin);
+            exitFlare.mesh.lookAt(camera.position);
+            exitFlare.mat.uniforms.uTime.value = s.t + 1.3;
+            exitFlare.mat.uniforms.uGain.value = lerp(0.45, 1.25, disp);
+
             const degRead = (48.0 + s.mouse.x * 19.5).toFixed(1);
             if (s.beat === 0) {
               dom.querySelector("#s6-h").textContent = pick(s, "平均数，是一束看似纯粹的白光。", "An average looks like a single beam of white.");
               dom.querySelector("#s6-s").textContent = pick(s, "所有不同的频率混在一起时，你看不见内部真正的结构分化。", "Bundled together, divergent frequencies hide inside one headline figure.");
-              dom.querySelector("#s6-r").textContent = `COLLIMATOR SLIT 0.08 mm  ·  STAGE θ = ${degRead}°  ·  DISPERSION LOCKED`;
+              dom.querySelector("#s6-r").textContent = `SUPERCONTINUUM LASER 0.08 mm  ·  STAGE θ = ${degRead}°  ·  TYNDALL LOCKED`;
             } else {
               dom.querySelector("#s6-h").textContent = pick(s, "转动棱镜，隐藏的光谱便铺满白瓷屏。", "Turn the prism, and hidden structure floods the arc.");
-              dom.querySelector("#s6-s").textContent = pick(s, "移动鼠标实时旋转三维黄铜云台与火石玻璃棱镜：微小折射率差拆解出完整光谱。", "Move your mouse to rotate the 3D brass vernier stage & flint-glass prism live.");
+              dom.querySelector("#s6-s").textContent = pick(s, "移动鼠标实时旋转三维黄铜云台与火石玻璃棱镜：丁达尔激光束与夫琅禾费暗线纤毫毕现。", "Move your mouse to rotate the Zeiss brass vernier stage & flint-glass prism live.");
               dom.querySelector("#s6-r").textContent = `VERNIER STAGE θ = ${degRead}°  ·  SF11 FLINT GLASS n(400nm)=1.806 / n(700nm)=1.771`;
             }
           }
@@ -8290,7 +8896,17 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
     const loadEl = document.getElementById("load-screen");
     const loadFill = document.getElementById("load-fill");
 
-    const scenes = [...(window.STORM_SCENES_1 || []), ...(window.STORM_SCENES_2 || [])];
+    // Dramatic Contrast Ordering: Move Photorealistic Laser Prism Bench (#prism) directly to Scene #2 right after stark austere Scene #1 (#excel)!
+    const allRaw = [...(window.STORM_SCENES_1 || []), ...(window.STORM_SCENES_2 || [])];
+    const orderIds = ["excel", "prism", "pendulum", "blackhole", "aurora", "murmuration", "abyss", "fault", "lens", "ripple"];
+    const scenes = orderIds.map((id) => allRaw.find((sc) => sc.id === id)).filter(Boolean);
+    scenes.forEach((sc, i) => {
+      const num = `${i + 1}. `;
+      if (sc.title && typeof sc.title === "object") {
+        sc.title.zh = sc.title.zh.replace(/^\d+\.\s*/, num);
+        sc.title.en = sc.title.en.replace(/^\d+\.\s*/, num);
+      }
+    });
     const audio = window.CreateStormAudio();
     const deck = window.CreateHDRCinematicDeck({ canvas, scenes, audio });
     window.__deck = deck;

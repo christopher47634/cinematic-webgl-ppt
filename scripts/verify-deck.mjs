@@ -147,7 +147,7 @@ async function main() {
 
     // Capture key representative shots across all scenes
     for (const sm of sceneMeta) {
-      if (sm.id === "excel" || sm.id === "aurora" || sm.id === "abyss") {
+      if (sm.id === "excel" || sm.id === "prism" || sm.id === "aurora" || sm.id === "murmuration" || sm.id === "abyss") {
         await evalJS(`new Promise(r => { window.__deck.goTo(${sm.idx}, 0, { instant: true }); window.__deck.step(0.6); requestAnimationFrame(() => requestAnimationFrame(r)); })`);
         const b0Shot = await send("Page.captureScreenshot", { format: "png" });
         const b0File = path.join(outDir, `${String(sm.idx + 1).padStart(2, "0")}-${sm.id}-beat0.png`);
