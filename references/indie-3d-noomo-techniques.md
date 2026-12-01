@@ -47,23 +47,29 @@ Top Awwwards / FWA 3D storytelling sites (Noomo, Active Theory, Lusion, Igloo) d
    - `gltf-transform optimize in.glb out.glb --compress meshopt --texture-compress webp` (or `gltfpack -i in.glb -o out.glb -cc -tc` for Draco/Meshopt + KTX2 BasisU GPU textures).
    - Target budget: **< 3–5 MB total compressed GLBs**, `< 100k` triangles per hero scene, `InstancedMesh` for crowds.
 
-### Path B: 100% Single-File Offline HTML (`cinematic-webgl-ppt` Standard, Zero External `.glb`)
-When the deliverable MUST be a single portable offline `.html` file (`~1 MB`), **never fall back to crude 8-triangle paper wedges or bare primitives**:
-- **Continuous Cambered Airfoil Surfaces**: Procedurally loft NACA-cambered 3D wing meshes (`makeSculptedWingSection`) with swept leading edge, dorsal arch, subtle scalloped trailing edge, articulated **2-joint shoulder + wrist hinges**, and 4 beveled primary pinion wingtip feathers.
-- **Seamless Lathe Fuselage**: Turn body + neck + brow in a single continuous `CAD.lathe` profile (`32` radial segments) so there are zero hard neck seams or floating shoulder pads.
+### Path B: 100% Single-File Offline HTML with Embedded MIT Studio-Sculpted Morph-Target GLB (`cinematic-webgl-ppt` V9 Standard!)
+**HARD LESSON LEARNED (V8→V9 Backtest — NEVER build organic birds/animals via crude `CAD.lathe` + procedural code!)**:
+Hand-coding organic creatures (birds, mammals, fish) with `CAD.lathe` and extruded blades inevitably looks like a comical plastic "大鹅" (bloated toy goose) up close. Even for a **100% single-file offline HTML**, the winning technique is:
+1. **Use a Real Open-Source / MIT Studio-Sculpted Morph-Target `.glb` (`assets/vendor/Stork.glb`, only 76.8 KB!)**:
+   - Base64-embed the compact binary GLB directly into a zero-dependency runtime parser (`01b-bird-glb.js` → `window.parseEmbeddedBirdGLB(THREE, { normScale })`) that extracts `POSITION`, `indices`, `COLOR_0`, and all **13 real Blender vertex morph targets** (`morphAttributes.position` + smooth recomputed `morphAttributes.normal`), adding only **~100 KB** to the single-file offline HTML and requiring ZERO external `GLTFLoader` or network calls!
+2. **Shrink, Desynchronize Frequency, Desynchronize Phase, and Vary Scale Across 24–40 Cloned Meshes**:
+   - Share ONE parsed `BufferGeometry` + ONE `MeshPhysicalMaterial({ vertexColors: true, iridescence: 0.92, iridescenceIOR: 1.38 })` across **32+ real sculpted birds**.
+   - **Shrink** hero & mid-ground birds to realistic graceful scales (`0.21x .. 0.56x`, NEVER giant oversized models).
+   - **Asynchronous Frequency & Staggered Phase**: give every single bird its own `freq` (`0.72 .. 1.48`) and `phase` (`0.0 .. 1.0`), updating `morphTargetInfluences` as a pure function of `s.t` (`wA = 1 - frac`, `wB = frac` across adjacent frames). Every frozen frame shows natural multi-phase wingbeats (upstroke, downstroke, level glide).
 
 ---
 
-## 4. Two-Tier Photorealistic Crowd Architecture (Fixing the "Paper Confetti" Bird Failure Mode)
+## 4. Two-Tier Photorealistic Crowd Architecture (Fixing Both "Paper Confetti" & "Plastic Goose" Failure Modes)
 
-**Failure Mode (V7 Backtest)**: Rendering 18,000 flat 8-triangle wedges at mid-distance makes birds read as jagged black paper confetti.
+- **Failure Mode 1 (V7 Backtest)**: Rendering 18,000 flat 8-triangle wedges at mid-distance makes birds read as jagged black paper confetti.
+- **Failure Mode 2 (V8 Backtest)**: Hand-coding foreground hero birds with `CAD.lathe` + procedural wings makes close-up birds look like comical plastic geese ("大鹅").
 
-**V8 Two-Tier Fix**:
-1. **Tier 1 — Foreground Sculpted 3D Hero Birds (`3–5` birds)**: Continuous sculpted cambered airfoil wings, 2-joint phase-lagged wingbeats (`outerAngle = sin(wPhase - 0.85)`), Noomo thin-film iridescent plumage shader, flying close to the camera & landmarks.
+**V9 Gold-Standard Two-Tier Fix**:
+1. **Tier 1 — 32 Real Studio-Sculpted Morph-Target GLB Birds (`Stork.glb`, 7 Lead + 25 Coastal)**: Real Blender sculpted anatomy, obsidian primary wingtips, Noomo `iridescence: 0.92` pearlescent sheen, **shrunk to realistic scales (`0.21x .. 0.56x`)** with **asynchronous frequencies (`0.72x .. 1.48x`) and staggered animation phases**.
 2. **Tier 2 — Distant Atmospheric Pinpoint Murmuration (`28,000` `THREE.Points`)**:
    - **Never use `gl_VertexID` in WebGL1/default `ShaderMaterial`** — pass an explicit `aIdx` `BufferAttribute`.
    - Render each distant bird in `fragmentShader` using an **analytical anti-aliased curved V-wing bird-silhouette SDF** (`wingArch = -0.16 + vFlap * 0.36 * pow(abs(p.x), 1.15) - 0.24 * p.x * p.x`), sized `3.6–11.2 px` across two intertwined Box-Muller Gaussian sky ribbons.
-   - Result: silky, BBC-wildlife smoke-like murmuration waves with **zero jagged polygon artifacts**.
+   - Result: real studio-sculpted foreground/mid-ground birds seamlessly dissolving into silky BBC-wildlife smoke-like murmuration waves!
 
 ---
 
