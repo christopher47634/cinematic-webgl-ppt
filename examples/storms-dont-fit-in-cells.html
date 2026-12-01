@@ -8357,189 +8357,491 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         }
       ],
       create(ctx) {
-        const { THREE, dom, Ease, lerp, clamp, studioEnv, GLSL_COMMON, CAD, mats } = ctx;
+        const { THREE, dom, Ease, lerp, clamp, studioEnv, GLSL_COMMON, createPhotorealSeaIsland } = ctx;
         const scene = new THREE.Scene();
         scene.environment = studioEnv;
-        scene.fog = new THREE.FogExp2(0x120b0c, 0.022);
+        scene.fog = new THREE.FogExp2(0x130807, 0.018);
 
-        // Volcanic Twilight Ash-Haze Sky Dome (Eliminates abrupt pitch-black top cutout!)
+        // 0. DRAMATIC ICELANDIC VOLCANIC DUSK SKY DOME (Billowing Obsidian Ash Clouds Lit From Below by Fiery Caldera Glow!)
         const faultSkyMat = new THREE.ShaderMaterial({
           side: THREE.BackSide,
           depthWrite: false,
-          uniforms: { uRupture: { value: 0.08 } },
+          uniforms: { uRupture: { value: 0.08 }, uTime: { value: 0.0 } },
           vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
           fragmentShader: `
             precision highp float;
             varying vec3 vP;
-            uniform float uRupture;
+            uniform float uRupture, uTime;
             ${GLSL_COMMON}
             void main() {
               float y = clamp(vP.y, 0.0, 1.0);
-              vec3 ashZen = vec3(0.008, 0.010, 0.018);
-              vec3 ashHor = mix(vec3(0.03, 0.025, 0.035), vec3(0.22, 0.062, 0.018), uRupture);
-              float smoke = fbm(vec2(atan(vP.z, vP.x) * 2.5, y * 5.0));
-              vec3 c = mix(ashHor * (0.7 + 0.5 * smoke), ashZen, pow(y, 0.42));
-              gl_FragColor = vec4(c, 1.0);
+              float az = atan(vP.x, -vP.z);
+              // Billowing multi-layered volcanic ash plume clouds drifting across dark twilight sky
+              vec2 cUv1 = vec2(az * 2.2 + uTime * 0.012, y * 4.5 - uTime * 0.018);
+              vec2 cUv2 = vec2(az * 4.8 - uTime * 0.016, y * 9.5 - uTime * 0.025);
+              float cloud1 = fbm(cUv1);
+              float cloud2 = fbm(cUv2 + cloud1 * 1.4);
+              float plume = smoothstep(0.28, 0.78, cloud1 * 0.62 + cloud2 * 0.38);
+
+              // Deep volcanic midnight-indigo zenith -> fiery crimson-amber rift underglow along central horizon!
+              vec3 skyZen = vec3(0.010, 0.013, 0.024);
+              vec3 skyMid = vec3(0.042, 0.028, 0.036);
+              float riftFocus = exp(-az * az * 2.6) * exp(-y * 3.8);
+              vec3 riftGlow = mix(vec3(0.18, 0.03, 0.01), vec3(1.15, 0.24, 0.035), uRupture) * (0.28 + 1.15 * riftFocus);
+
+              vec3 baseSky = mix(skyMid + riftGlow * 0.65, skyZen, pow(y, 0.45));
+              // Dark thick charcoal ash cloud body with glowing crimson-orange underlit bellies!
+              vec3 cloudDark = vec3(0.014, 0.012, 0.016);
+              vec3 cloudLit  = vec3(0.82, 0.19, 0.035) * uRupture * (0.35 + 0.95 * riftFocus) * exp(-y * 2.4);
+              float underlit = smoothstep(0.22, 0.68, cloud2) * (1.0 - smoothstep(0.55, 0.92, cloud1));
+              vec3 col = mix(baseSky, cloudDark + cloudLit * underlit, plume * smoothstep(0.02, 0.42, y + 0.12));
+              // Distant horizon caldera embers haze
+              col += vec3(0.65, 0.14, 0.02) * uRupture * exp(-y * 9.5) * (0.35 + 0.65 * exp(-az * az * 1.6));
+              gl_FragColor = vec4(col, 1.0);
             }
           `
         });
-        scene.add(new THREE.Mesh(new THREE.SphereGeometry(110, 32, 24), faultSkyMat));
+        scene.add(new THREE.Mesh(new THREE.SphereGeometry(120, 48, 32), faultSkyMat));
 
-        const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.2, 160);
+        const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.2, 180);
 
-        // Cool ash-sky directional light casting 2048x2048 shadows across the 1,024 basalt columns
-        const moonDir = new THREE.DirectionalLight(0x9cb4dc, 1.65);
-        moonDir.position.set(-9, 14, 8);
-        moonDir.castShadow = true;
-        moonDir.shadow.mapSize.set(2048, 2048);
-        moonDir.shadow.camera.left = -14;
-        moonDir.shadow.camera.right = 14;
-        moonDir.shadow.camera.top = 14;
-        moonDir.shadow.camera.bottom = -14;
-        moonDir.shadow.camera.near = 2;
-        moonDir.shadow.camera.far = 38;
-        moonDir.shadow.bias = -0.0005;
-        scene.add(moonDir);
+        // Distant Jagged Obsidian Volcanic Caldera Ridges closing the horizon behind the rift (charred volcanic ash + fiery crimson underglow, ZERO green moss!)
+        const calderaMat = new THREE.ShaderMaterial({
+          uniforms: { uRupture: { value: 0.08 } },
+          vertexShader: `varying vec3 vWPos, vWNorm; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vWPos = wp.xyz; vWNorm = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * wp; }`,
+          fragmentShader: `
+            precision highp float;
+            varying vec3 vWPos, vWNorm;
+            uniform float uRupture;
+            ${GLSL_COMMON}
+            void main() {
+              vec3 N = normalize(vWNorm);
+              float n = fbm(vWPos.xz * 0.35 + vec2(vWPos.y * 0.45));
+              float strata = sin(vWPos.y * 2.8 + n * 3.5) * 0.5 + 0.5;
+              vec3 darkVolc = mix(vec3(0.012, 0.012, 0.016), vec3(0.042, 0.036, 0.040), strata * 0.6 + n * 0.4);
+              // Fiery crimson volcanic rift glow illuminating lower inward-facing caldera slopes!
+              vec3 toRift = normalize(vec3(0.0, -2.0, -8.0) - vWPos);
+              float riftLit = max(dot(N, toRift), 0.0) * exp(-max(vWPos.y + 2.5, 0.0) * 0.24) * uRupture;
+              vec3 col = darkVolc + vec3(0.75, 0.14, 0.025) * riftLit;
+              float dist = length(cameraPosition - vWPos);
+              float fog = 1.0 - exp(-dist * 0.018);
+              col = mix(col, mix(vec3(0.03, 0.022, 0.030), vec3(0.24, 0.055, 0.018), uRupture * 0.75), clamp(fog, 0.0, 0.85));
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `
+        });
+        [
+          { pos: [-24.0, -4.2, -34.0], radius: 18.0, height: 11.2, seed: 31.4, asym: 1.25 },
+          { pos: [ 23.0, -4.2, -36.0], radius: 19.5, height: 11.8, seed: 67.9, asym: 1.18 },
+          { pos: [ -1.5, -4.6, -48.0], radius: 22.0, height: 10.2, seed: 88.2, asym: 0.92 }
+        ].forEach((cfg) => {
+          const ridge = createPhotorealSeaIsland({
+            radius: cfg.radius,
+            height: cfg.height,
+            plateauRadius: 0,
+            seed: cfg.seed,
+            seaLevel: -12.0,
+            segments: 96,
+            asymmetry: cfg.asym
+          });
+          ridge.mesh.material = calderaMat;
+          ridge.mesh.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+          scene.add(ridge.mesh);
+        });
 
-        // Intense warm magma point lights rising from the rift canyon
-        const magmaLight1 = new THREE.PointLight(0xff5a14, 0, 22, 1.4);
-        const magmaLight2 = new THREE.PointLight(0xff8c24, 0, 22, 1.4);
-        scene.add(magmaLight1, magmaLight2);
+        // 1. SCULPTED FRACTURED ICELANDIC BASALT COLUMNS (Giant's Causeway / Studlagil Chipped Hexagonal Monoliths with Horizontal Cooling Joints & Concave Ball-and-Socket Fractured Tops!)
+        function createSculptedBasaltColumnGeo(hexR, colH) {
+          const sides = 6;
+          const subPerFace = 4; // 24 perimeter verts so every corner & face can chip/fracture organically!
+          const segP = sides * subPerFace;
+          const segY = 18;
+          const verts = [];
+          const norms = [];
+          const indices = [];
 
-        // 1. 1,024 BEVELED 3D HEXAGONAL BASALT COLUMNS (32 x 32 honeycomb grid)
-        const NX = 32, NZ = 32, COUNT = NX * NZ;
-        const hexR = 0.45;
-        const colGeo = CAD.extrudePolygon(6, hexR, 5.2, 0.036, 3);
-        const heatAttr = new THREE.InstancedBufferAttribute(new Float32Array(COUNT), 1);
-        colGeo.setAttribute("aHeat", heatAttr);
+          // Precompute slightly irregular natural hexagonal corner radii (real columnar basalt is organic, never CAD-perfect!)
+          const cornerR = [1.03, 0.96, 1.04, 0.97, 1.02, 0.98];
+          function hexPoint(uFrac, yNorm) {
+            const fIdx = uFrac * sides;
+            const s0 = Math.floor(fIdx) % sides;
+            const s1 = (s0 + 1) % sides;
+            const t = fIdx - Math.floor(fIdx);
+            const a0 = (s0 / sides) * Math.PI * 2 + Math.PI / 6;
+            const a1 = (s1 / sides) * Math.PI * 2 + Math.PI / 6;
+            const r0 = hexR * cornerR[s0];
+            const r1 = hexR * cornerR[s1];
+            let x = lerp(Math.cos(a0) * r0, Math.cos(a1) * r1, t);
+            let z = lerp(Math.sin(a0) * r0, Math.sin(a1) * r1, t);
 
-        const basaltMat = mats.basalt({ color: 0x161920, roughness: 0.68, metalness: 0.16 });
-        basaltMat.onBeforeCompile = (shader) => {
-          shader.vertexShader = shader.vertexShader
-            .replace("#include <common>", "#include <common>\nattribute float aHeat;\nvarying float vHeat;\nvarying vec3 vWPos;\nvarying float vLocalY;")
-            .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHeat = aHeat;\nvLocalY = position.y;")
-            .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;");
-          shader.fragmentShader = shader.fragmentShader
-            .replace("#include <common>", `#include <common>\nvarying float vHeat;\nvarying vec3 vWPos;\nvarying float vLocalY;\n${GLSL_COMMON}`)
-            .replace(
-              "#include <color_fragment>",
-              `#include <color_fragment>
-               // World-space vesicular basalt micro-pitting, mineral cracks & ash patina!
-               float pit = fbm(vWPos.xz * 4.8 + vec2(vWPos.y * 1.7, 0.0));
-               float fine = vnoise(vWPos.xz * 22.0 + vWPos.y * 8.0);
-               float crack = smoothstep(0.46, 0.52, abs(fbm(vWPos.xz * 2.4 + 3.1) - 0.5) * 2.0);
-               vec3 rockTone = mix(vec3(0.55, 0.58, 0.64), vec3(1.18, 1.12, 1.06), pit * 0.65 + fine * 0.35);
-               diffuseColor.rgb *= rockTone * mix(0.68, 1.0, crack);`
-            )
-            .replace(
-              "#include <emissive_fragment>",
-              `#include <emissive_fragment>
-               float wallGlow = smoothstep(2.4, -1.6, vLocalY) * vHeat;
-               float rimGlow = smoothstep(2.2, 2.58, vLocalY) * pow(vHeat, 1.5) * 0.55;
-               totalEmissiveRadiance += vec3(2.8, 0.62, 0.08) * (wallGlow * 1.15 + rimGlow);`
-            );
-        };
-
-        const columnsIM = new THREE.InstancedMesh(colGeo, basaltMat, COUNT);
-        columnsIM.castShadow = true;
-        columnsIM.receiveShadow = true;
-        scene.add(columnsIM);
-
-        // Precompute honeycomb coordinates & deterministic geological properties per column
-        const colMeta = [];
-        let bSeed = 407;
-        const brnd = () => { bSeed = (bSeed * 16807) % 2147483647; return (bSeed - 1) / 2147483646; };
-        const dx = hexR * 1.76, dz = hexR * 1.52;
-
-        for (let iz = 0; iz < NZ; iz++) {
-          for (let ix = 0; ix < NX; ix++) {
-            const bx = (ix - (NX - 1) * 0.5 + (iz % 2) * 0.5) * dx;
-            const bz = (iz - (NZ - 1) * 0.5) * dz;
-            // Sinuous fault curve cutting diagonally through the plateau
-            const faultCenter = Math.sin(bz * 0.24) * 1.35 + bz * 0.16;
-            const signedD = bx - faultCenter;
-            const absD = Math.abs(signedD);
-            const side = signedD >= 0 ? 1 : -1;
-            const baseStep = (brnd() - 0.5) * 0.24 + Math.sin(bx * 0.45 + bz * 0.35) * 0.16;
-            const tiltAxisX = (brnd() - 0.5), tiltAxisZ = (brnd() - 0.5);
-            colMeta.push({ bx, bz, signedD, absD, side, baseStep, jit: brnd(), tiltAxisX, tiltAxisZ });
+            // Soft chipped bevel along the 6 vertical corner edges + horizontal cooling fracture grooves ("chisel marks")!
+            const cornerDist = Math.min(t, 1.0 - t);
+            const chip = Math.exp(-cornerDist * 14.0) * 0.048 * (0.65 + 0.35 * Math.sin(yNorm * 29.0 + s0 * 3.7));
+            // Horizontal columnar cooling joint rings every ~0.85m!
+            const joint = Math.pow(Math.max(0, Math.sin(yNorm * Math.PI * 6.5 + 0.6)), 14.0) * 0.042;
+            // Subtle vertical flute & rocky surface undulation
+            const rough = (Math.sin(uFrac * 37.0 + yNorm * 13.0) * 0.016 + Math.cos(uFrac * 19.0 - yNorm * 23.0) * 0.012);
+            // Taper & fracture-chip right at the top rim!
+            const topBevel = Math.max(0, (yNorm - 0.94) / 0.06);
+            const scale = 1.0 - chip - joint - topBevel * (0.095 + 0.04 * Math.sin(uFrac * 25.0)) + rough;
+            x *= scale;
+            z *= scale;
+            // Irregular chipped top-rim elevation!
+            const rimJagged = topBevel * (Math.sin(uFrac * 18.8 + 1.2) * 0.055 + Math.cos(uFrac * 31.4) * 0.032);
+            const y = (yNorm - 0.5) * colH + rimJagged;
+            return [x, y, z];
           }
+
+          // Side walls
+          for (let iy = 0; iy <= segY; iy++) {
+            const yn = iy / segY;
+            for (let ip = 0; ip <= segP; ip++) {
+              const p = hexPoint((ip % segP) / segP, yn);
+              verts.push(p[0], p[1], p[2]);
+            }
+          }
+          const stride = segP + 1;
+          for (let iy = 0; iy < segY; iy++) {
+            for (let ip = 0; ip < segP; ip++) {
+              const a = iy * stride + ip;
+              const b = a + 1;
+              const c = (iy + 1) * stride + ip;
+              const d = c + 1;
+              // Outward CCW winding so solid chipped basalt cliff faces render front-side cleanly!
+              indices.push(a, d, b, a, c, d);
+            }
+          }
+
+          // Sculpted Fractured "Ball-and-Socket" Multi-Ring Top Cap (NEVER a flat board-game hex!)
+          const topRingStart = verts.length / 3;
+          const capRings = 4;
+          for (let cr = 0; cr <= capRings; cr++) {
+            const rf = 1.0 - cr / capRings; // 1.0 = rim -> 0.0 = center
+            for (let ip = 0; ip <= segP; ip++) {
+              const u = (ip % segP) / segP;
+              const rim = hexPoint(u, 1.0);
+              const px = rim[0] * rf;
+              const pz = rim[2] * rf;
+              // Natural Giant's Causeway concave/stepped fracture dish + rock fracture facets!
+              const dish = -0.085 * (1.0 - rf * rf) + 0.042 * Math.sin(px * 9.5 + pz * 7.2) * rf;
+              const step = 0.025 * Math.cos(px * 16.0 - pz * 14.0);
+              const py = (colH * 0.5) + (rim[1] - colH * 0.5) * rf + dish + step;
+              verts.push(px, py, pz);
+            }
+          }
+          for (let cr = 0; cr < capRings; cr++) {
+            for (let ip = 0; ip < segP; ip++) {
+              const a = topRingStart + cr * stride + ip;
+              const b = a + 1;
+              const c = topRingStart + (cr + 1) * stride + ip;
+              const d = c + 1;
+              indices.push(a, d, b, a, c, d);
+            }
+          }
+
+          const g = new THREE.BufferGeometry();
+          g.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+          g.setIndex(indices);
+          g.computeVertexNormals();
+          return g;
         }
 
-        // 2. 1,200°C PLANCKIAN BLACKBODY MAGMA RIVER (Voronoi Dark Cooling Crust Plates + Incandescent Fissures!)
-        const lavaMat = new THREE.ShaderMaterial({
-          uniforms: { uTime: { value: 0 }, uRupture: { value: 0 } },
+        const NX = 34, NZ = 34, COUNT = NX * NZ;
+        const hexR = 0.48;
+        const colGeo = createSculptedBasaltColumnGeo(hexR, 6.2);
+        const heatAttr = new THREE.InstancedBufferAttribute(new Float32Array(COUNT), 1);
+        const seedAttr = new THREE.InstancedBufferAttribute(new Float32Array(COUNT), 1);
+        colGeo.setAttribute("aHeat", heatAttr);
+        colGeo.setAttribute("aColSeed", seedAttr);
+
+        // BESPOKE PER-PIXEL ANALYTICAL MICRO-NORMAL ICELANDIC BASALT SHADER (Chiseled Pitch-Dark Charcoal Basalt + Fiery Canyon Rim Reflection!)
+        const basaltUniforms = {
+          uTime: { value: 0 },
+          uRupture: { value: 0.06 },
+          uFogColor: { value: new THREE.Color(0x0d0a0f) },
+          uFogDensity: { value: 0.012 }
+        };
+        const basaltMat = new THREE.ShaderMaterial({
+          uniforms: basaltUniforms,
           vertexShader: `
-            varying vec2 vW;
-            uniform float uTime;
+            attribute float aHeat;
+            attribute float aColSeed;
+            varying float vHeat, vSeed, vLocalY;
+            varying vec3 vWPos, vWNorm;
             void main() {
-              vec3 p = position;
-              vW = p.xy;
-              p.z += sin(p.x * 1.4 + uTime * 1.1) * cos(p.y * 1.2 - uTime * 0.9) * 0.08;
-              gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+              vHeat = aHeat;
+              vSeed = aColSeed;
+              vLocalY = position.y;
+              vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+              vWPos = wp.xyz;
+              vWNorm = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
+              gl_Position = projectionMatrix * viewMatrix * wp;
             }
           `,
           fragmentShader: `
             precision highp float;
-            varying vec2 vW;
+            varying float vHeat, vSeed, vLocalY;
+            varying vec3 vWPos, vWNorm;
+            uniform float uTime, uRupture, uFogDensity;
+            uniform vec3 uFogColor;
+            ${GLSL_COMMON}
+
+            float basaltRelief(vec3 p) {
+              // Crisp Icelandic basalt cooling joints + angular fracture facets + fine vesicular volcanic stone pores!
+              float joints = sin(p.y * 5.2 + fbm(p.xz * 1.4) * 1.8) * 0.5 + 0.5;
+              float cracks = 1.0 - abs(fbm(p.xz * 3.4 + vec2(p.y * 2.1, -p.y * 1.7)) * 2.0 - 1.0);
+              float pits   = fbm(p.xz * 12.5 + p.y * 8.5);
+              float pores  = vnoise(p.xz * 30.0 + p.y * 24.0);
+              return joints * 0.22 + pow(cracks, 2.2) * 0.34 + pits * 0.28 + pores * 0.16;
+            }
+
+            void main() {
+              vec3 p = vWPos * 1.35 + vec3(vSeed * 7.1, 0.0, vSeed * 5.3);
+              float h0 = basaltRelief(p);
+              float e = 0.036;
+              vec3 grad = vec3(
+                basaltRelief(p + vec3(e, 0.0, 0.0)) - h0,
+                basaltRelief(p + vec3(0.0, e, 0.0)) - h0,
+                basaltRelief(p + vec3(0.0, 0.0, e)) - h0
+              ) / e;
+              vec3 N = normalize(vWNorm - grad * 0.11);
+              vec3 toCam = cameraPosition - vWPos;
+              float camDist = length(toCam);
+              vec3 V = toCam / max(camDist, 1e-4);
+
+              // Authentic Reynisfjara deep obsidian-charcoal columnar basalt + natural column-to-column shade variation!
+              float creviceAO = 0.28 + 0.72 * smoothstep(0.14, 0.78, h0);
+              // Darken lower gaps between tightly packed columns for dramatic sculptural separation!
+              float topMask = smoothstep(0.55, 0.84, N.y);
+              float colVar = 0.66 + 0.56 * vSeed;
+              float ashDust = fbm(vWPos.xz * 2.2 + 1.9) * topMask * (1.0 - smoothstep(0.15, 0.85, vHeat));
+
+              vec3 obsidianBasalt = vec3(0.015, 0.017, 0.022);
+              vec3 charcoalSlate  = vec3(0.064, 0.069, 0.079);
+              vec3 alb = mix(obsidianBasalt, charcoalSlate, smoothstep(0.18, 0.84, h0)) * colVar;
+              alb = mix(alb, vec3(0.115, 0.112, 0.110), ashDust * 0.42);
+              alb *= creviceAO;
+
+              // 1) Crisp cool Nordic twilight sky & moonlight directional highlight across chiseled hex caps!
+              vec3 Lmoon = normalize(vec3(-0.46, 0.78, 0.42));
+              float ndMoon = max(dot(N, Lmoon), 0.0);
+              vec3 Hmoon = normalize(Lmoon + V);
+              float specMoon = pow(max(dot(N, Hmoon), 0.0), 48.0) * 0.34 * creviceAO;
+              float fresSky = pow(1.0 - max(dot(N, V), 0.0), 4.0) * 0.18 * (0.35 + 0.65 * topMask);
+              vec3 skyAmb = mix(vec3(0.012, 0.015, 0.024), vec3(0.145, 0.168, 0.215), N.y * 0.5 + 0.5);
+
+              // 2) PHYSICAL MAGMA CHASM UNDERGLOW (Strictly illuminates canyon cliff walls & overhangs FACING the molten river!)
+              float fCenter = sin(vWPos.z * 0.24) * 1.35 + vWPos.z * 0.16;
+              vec3 lavaSrc = vec3(fCenter, -2.25, vWPos.z);
+              vec3 toLava = lavaSrc - vWPos;
+              float lDist = length(toLava);
+              vec3 Llava = toLava / max(lDist, 0.001);
+              float ndLava = max(dot(N, Llava), 0.0);
+              float lavaAtt = (1.0 / (1.0 + lDist * lDist * 0.38)) * uRupture;
+              vec3 Hlava = normalize(Llava + V);
+              float specLava = pow(max(dot(N, Hlava), 0.0), 38.0) * 0.92 * lavaAtt * ndLava * (0.4 + 0.6 * h0);
+
+              vec3 lavaColor = mix(vec3(2.9, 0.32, 0.025), vec3(4.8, 1.32, 0.18), smoothstep(0.35, 1.0, vHeat));
+              vec3 col = alb * (vec3(0.68, 0.78, 1.02) * ndMoon + skyAmb + lavaColor * ndLava * lavaAtt * 3.8)
+                       + vec3(0.68, 0.78, 0.96) * (specMoon + fresSky)
+                       + vec3(3.8, 0.95, 0.18) * specLava;
+
+              // 3) Subtle incandescent thermal cracks ONLY on superheated inner chasm walls right above the lava!
+              float crackLine = 1.0 - smoothstep(0.0, 0.08, abs(fbm(vWPos.xz * 2.8 + vec2(vWPos.y * 1.9, uTime * 0.04)) - 0.5));
+              float wallProx = smoothstep(0.35, 1.15, vHeat) * smoothstep(2.1, -1.8, vLocalY) * (1.0 - topMask * 0.85) * uRupture;
+              col += vec3(3.8, 0.58, 0.05) * (crackLine * wallProx * 1.15 + wallProx * 0.14);
+
+              // Subtle dark volcanic horizon haze (keeps foreground obsidian basalt 100% crisp & dark!)
+              float fogAmt = 1.0 - exp(-max(camDist - 8.5, 0.0) * uFogDensity);
+              vec3 fogMix = mix(uFogColor, vec3(0.18, 0.042, 0.015), uRupture * 0.55);
+              col = mix(col, fogMix, clamp(fogAmt, 0.0, 0.76));
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `
+        });
+
+        const columnsIM = new THREE.InstancedMesh(colGeo, basaltMat, COUNT);
+        columnsIM.castShadow = false;
+        columnsIM.receiveShadow = false;
+        scene.add(columnsIM);
+
+        // Precompute dramatic terraced Icelandic canyon amphitheater coordinates & geological jitter per column!
+        const colMeta = [];
+        let bSeed = 407;
+        const brnd = () => { bSeed = (bSeed * 16807) % 2147483647; return (bSeed - 1) / 2147483646; };
+        const dx = hexR * 1.74, dz = hexR * 1.50;
+
+        for (let iz = 0; iz < NZ; iz++) {
+          for (let ix = 0; ix < NX; ix++) {
+            const bx = (ix - (NX - 1) * 0.5 + (iz % 2) * 0.5) * dx;
+            const bz = (iz - (NZ - 1) * 0.5) * dz - 1.5;
+            const faultCenter = Math.sin(bz * 0.24) * 1.35 + bz * 0.16;
+            const signedD = bx - faultCenter;
+            const absD = Math.abs(signedD);
+            const side = signedD >= 0 ? 1 : -1;
+            // Natural Giant's Causeway / Studlagil terraced basalt steps rising organically into canyon cliffs on the outer flanks!
+            const flankRise = Math.pow(Math.max(0, (absD - 2.6) / 9.5), 1.45) * 3.85;
+            const stepQuant = Math.floor((brnd() * 4.0)) * 0.24;
+            const baseStep = flankRise + stepQuant + Math.sin(bx * 0.36 + bz * 0.30) * 0.42 - 0.55;
+            const tiltAxisX = (brnd() - 0.5), tiltAxisZ = (brnd() - 0.5);
+            const rSeed = brnd();
+            const scaleXZ = 0.94 + brnd() * 0.14;
+            const yawRot = Math.floor(brnd() * 6) * (Math.PI / 3) + (brnd() - 0.5) * 0.08;
+            colMeta.push({ bx, bz, signedD, absD, side, baseStep, jit: brnd(), rSeed, scaleXZ, yawRot, tiltAxisX, tiltAxisZ });
+            seedAttr.array[iz * NX + ix] = rSeed;
+          }
+        }
+        seedAttr.needsUpdate = true;
+
+        // 2. PHOTOREALISTIC ICELANDIC PAHOEHOE MOLTEN MAGMA RIVER (78% Dark Crinkled Obsidian Slag Crust + 22% Blazing 1200°C Blackbody Fissures!)
+        const lavaMat = new THREE.ShaderMaterial({
+          uniforms: { uTime: { value: 0 }, uRupture: { value: 0 } },
+          vertexShader: `
+            varying vec3 vWPos;
+            uniform float uTime;
+            void main() {
+              vec3 p = position;
+              p.z += sin(p.x * 0.9 + uTime * 0.95) * cos(p.y * 0.85 - uTime * 0.72) * 0.12;
+              vec4 wp = modelMatrix * vec4(p, 1.0);
+              vWPos = wp.xyz;
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: `
+            precision highp float;
+            varying vec3 vWPos;
             uniform float uTime, uRupture;
             ${GLSL_COMMON}
 
-            vec2 h2(vec2 p) {
-              return vec2(hash12(p), hash12(p + vec2(17.3, 41.9)));
-            }
-            // Voronoi edge distance for jagged cooling basalt crust plates floating on molten lava!
+            vec2 h2(vec2 p) { return vec2(hash12(p), hash12(p + vec2(17.3, 41.9))); }
             float voronoiEdge(vec2 x) {
               vec2 ip = floor(x), fp = fract(x);
               float d1 = 8.0, d2 = 8.0;
               for (int j = -1; j <= 1; j++) {
                 for (int i = -1; i <= 1; i++) {
                   vec2 g = vec2(float(i), float(j));
-                  vec2 o = h2(ip + g);
-                  vec2 r = g + o - fp;
+                  vec2 r = g + h2(ip + g) - fp;
                   float d = dot(r, r);
-                  if (d < d1) { d2 = d1; d1 = d; }
-                  else if (d < d2) { d2 = d; }
+                  if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
                 }
               }
               return sqrt(d2) - sqrt(d1);
             }
 
+            // Ropy pahoehoe cooled basalt crust micro-relief
+            float crustHeight(vec2 p) {
+              float rope = sin(p.y * 9.5 + fbm(p * 2.6) * 5.2) * 0.5 + 0.5;
+              float slag = fbm(p * 6.8);
+              return rope * 0.45 + slag * 0.55;
+            }
+
             void main() {
-              vec2 flow = vW * 0.65 + vec2(0.0, -uTime * 0.22);
-              vec2 warp = vec2(fbm(flow * 1.4), fbm(flow * 1.4 + vec2(5.2, 1.7))) - 0.5;
-              float edge1 = voronoiEdge(flow * 1.35 + warp * 0.85);
-              float edge2 = voronoiEdge(flow * 3.1 - warp * 0.55);
+              vec2 flow = vWPos.xz * 0.48 + vec2(0.0, uTime * 0.16);
+              vec2 warp = vec2(fbm(flow * 1.3), fbm(flow * 1.3 + vec2(5.2, 1.7))) - 0.5;
+              vec2 pFlow = flow + warp * 0.72;
 
-              // Deep molten cracks between dark cooled obsidian-basalt plates (72% dark slag crust, 28% blazing 1200°C fissures!)
-              float crack1 = 1.0 - smoothstep(0.015, 0.19 + 0.11 * uRupture, edge1);
-              float crack2 = 1.0 - smoothstep(0.01, 0.10, edge2);
-              float heat = clamp(max(crack1, crack2 * 0.62) * (0.45 + 0.85 * uRupture), 0.0, 1.25);
+              // Primary shearing magma river veins + secondary thin spiderweb thermal cracks!
+              float e1 = voronoiEdge(pFlow * 1.15);
+              float e2 = voronoiEdge(pFlow * 2.85 - warp * 0.45);
+              float riverCenter = exp(-pow((vWPos.x - (sin(vWPos.z * 0.24) * 1.35 + vWPos.z * 0.16)) / 2.2, 2.0));
 
-              // Dark rough basalt slag crust vs Planckian 1200°C blackbody fire!
-              vec3 crust = vec3(0.014, 0.010, 0.010) * (0.65 + 0.7 * fbm(flow * 6.5));
-              vec3 magma = mix(vec3(0.75, 0.05, 0.006), vec3(2.55, 0.44, 0.03), smoothstep(0.14, 0.54, heat));
-              magma = mix(magma, vec3(4.2, 1.95, 0.30), smoothstep(0.56, 0.96, heat));
-              vec3 c = mix(crust, magma, smoothstep(0.10, 0.34, heat));
+              float vein1 = 1.0 - smoothstep(0.008, 0.085 + 0.065 * uRupture * riverCenter, e1);
+              float vein2 = 1.0 - smoothstep(0.004, 0.045, e2);
+              float pool  = smoothstep(0.62, 0.88, fbm(pFlow * 1.85)) * riverCenter * 0.65;
+              float heat  = clamp(max(max(vein1, vein2 * 0.72), pool) * (0.35 + 0.85 * uRupture), 0.0, 1.25);
+
+              // Bumped dark glassy obsidian-basalt crust plates catching fiery specular glints!
+              float ch0 = crustHeight(pFlow * 2.2);
+              float eps = 0.03;
+              vec2 cg = vec2(crustHeight(pFlow * 2.2 + vec2(eps, 0.0)) - ch0, crustHeight(pFlow * 2.2 + vec2(0.0, eps)) - ch0) / eps;
+              vec3 N = normalize(vec3(-cg.x * 0.22, 1.0, -cg.y * 0.22));
+              vec3 V = normalize(cameraPosition - vWPos);
+              float fres = pow(1.0 - max(dot(N, V), 0.0), 3.5);
+              vec3 crust = vec3(0.014, 0.011, 0.013) * (0.55 + 0.85 * ch0)
+                         + vec3(0.45, 0.11, 0.025) * fres * uRupture * (0.4 + 0.6 * ch0);
+
+              // True Planckian 1200°C blackbody emission (rich crimson -> vivid molten orange -> razor-thin white-gold core!)
+              vec3 magma = mix(vec3(0.55, 0.025, 0.003), vec3(2.45, 0.34, 0.02), smoothstep(0.12, 0.56, heat));
+              magma = mix(magma, vec3(4.2, 1.75, 0.24), smoothstep(0.64, 1.04, heat));
+              vec3 c = mix(crust, magma, smoothstep(0.14, 0.38, heat));
+
+              float camDist = length(cameraPosition - vWPos);
+              float fogAmt = 1.0 - exp(-camDist * 0.019);
+              c = mix(c, vec3(0.28, 0.068, 0.020) * uRupture, clamp(fogAmt * 0.85, 0.0, 0.85));
               gl_FragColor = vec4(c, 1.0);
             }
           `
         });
-        const lavaPlane = new THREE.Mesh(new THREE.PlaneGeometry(32, 32, 80, 80), lavaMat);
+        const lavaPlane = new THREE.Mesh(new THREE.PlaneGeometry(44, 52, 96, 96), lavaMat);
         lavaPlane.rotation.x = -Math.PI / 2;
-        lavaPlane.position.y = -2.35;
+        lavaPlane.position.set(0, -2.35, -4.0);
         scene.add(lavaPlane);
 
-        // 3. 900 Soft Circular Gaussian Volcanic Embers (zero blocky diamond pixels!)
-        const emberCount = 900;
+        // 2b. RISING BACKLIT VOLCANIC HEAT-SMOKE WISPS DRIFTING OUT OF THE MAGMA CHASM!
+        const SMOKE_N = 95;
+        const smPos = new Float32Array(SMOKE_N * 3);
+        const smSeed = new Float32Array(SMOKE_N * 4);
+        for (let i = 0; i < SMOKE_N; i++) {
+          smSeed[i * 4]     = i / SMOKE_N;
+          smSeed[i * 4 + 1] = 0.09 + (i % 7) * 0.022;
+          smSeed[i * 4 + 2] = (i * 19.3) % 100.0;
+          smSeed[i * 4 + 3] = 0.75 + ((i * 11) % 9) * 0.14;
+        }
+        const smokeGeo = new THREE.BufferGeometry();
+        smokeGeo.setAttribute("position", new THREE.BufferAttribute(smPos, 3));
+        smokeGeo.setAttribute("aSeed", new THREE.BufferAttribute(smSeed, 4));
+        const smokeMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          uniforms: { uTime: { value: 0 }, uRupture: { value: 0 } },
+          vertexShader: `
+            attribute vec4 aSeed;
+            uniform float uTime, uRupture;
+            varying float vLife, vRot;
+            void main() {
+              float sz = (aSeed.x - 0.5) * 28.0 - 2.0;
+              float fCenter = sin(sz * 0.24) * 1.35 + sz * 0.16;
+              float cyc = fract(uTime * aSeed.y + aSeed.z);
+              float sy = -1.9 + cyc * 8.5;
+              float sx = fCenter + sin(cyc * 4.2 + aSeed.z) * (0.45 + 1.8 * cyc);
+              vLife = sin(cyc * 3.14159) * smoothstep(0.05, 0.35, uRupture) * (1.0 - cyc * 0.45);
+              vRot  = aSeed.z + uTime * 0.25;
+              vec4 mv = modelViewMatrix * vec4(sx, sy, sz, 1.0);
+              gl_PointSize = clamp((580.0 * aSeed.w * (0.55 + 1.25 * cyc)) / max(2.0, -mv.z), 18.0, 145.0);
+              gl_Position = projectionMatrix * mv;
+            }
+          `,
+          fragmentShader: `
+            precision highp float;
+            varying float vLife, vRot;
+            ${GLSL_COMMON}
+            void main() {
+              vec2 p = gl_PointCoord * 2.0 - 1.0;
+              float c = cos(vRot), s = sin(vRot);
+              vec2 rp = mat2(c, -s, s, c) * p;
+              float r = length(p);
+              if (r > 1.0) discard;
+              float wisp = fbm(rp * 2.6 + 3.4);
+              float alpha = smoothstep(1.0, 0.18, r) * smoothstep(0.26, 0.78, wisp) * vLife * 0.22;
+              // Dark volcanic ash smoke underlit warmly crimson-amber at bottom!
+              vec3 smokeCol = mix(vec3(0.55, 0.14, 0.03), vec3(0.06, 0.045, 0.055), clamp(p.y * 0.5 + 0.55, 0.0, 1.0));
+              gl_FragColor = vec4(smokeCol, alpha);
+            }
+          `
+        });
+        const smokePoints = new THREE.Points(smokeGeo, smokeMat);
+        smokePoints.frustumCulled = false;
+        scene.add(smokePoints);
+
+        // 3. 1,100 Soft Circular Gaussian Volcanic Embers drifting upward out of the rift!
+        const emberCount = 1100;
         const emberGeo = new THREE.BufferGeometry();
         const emberSeed = new Float32Array(emberCount * 4);
         const emberPos = new Float32Array(emberCount * 3);
         for (let i = 0; i < emberCount; i++) {
           emberSeed[i * 4]     = i / emberCount;
-          emberSeed[i * 4 + 1] = 0.55 + (i % 7) * 0.08;
+          emberSeed[i * 4 + 1] = 0.45 + (i % 7) * 0.08;
           emberSeed[i * 4 + 2] = (i * 13.7) % 100.0;
-          emberSeed[i * 4 + 3] = 0.6 + ((i * 29) % 10) * 0.09;
+          emberSeed[i * 4 + 3] = 0.55 + ((i * 29) % 10) * 0.085;
         }
         emberGeo.setAttribute("position", new THREE.BufferAttribute(emberPos, 3));
         emberGeo.setAttribute("aSeed", new THREE.BufferAttribute(emberSeed, 4));
@@ -8554,14 +8856,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             varying float vLife;
             void main() {
               float fi = aSeed.x;
-              float ez = (fi - 0.5) * 24.0;
+              float ez = (fi - 0.5) * 28.0 - 1.5;
               float fCenter = sin(ez * 0.24) * 1.35 + ez * 0.16;
               float cycle = fract(uTime * aSeed.y + aSeed.z);
-              float ey = -1.8 + cycle * 7.8 * uRupture;
-              float ex = fCenter + sin(cycle * 7.5 + aSeed.z) * (0.32 + 1.25 * cycle);
+              float ey = -1.8 + cycle * 8.4 * uRupture;
+              float ex = fCenter + sin(cycle * 7.5 + aSeed.z) * (0.35 + 1.45 * cycle);
               vLife = (1.0 - cycle) * smoothstep(0.0, 0.10, cycle) * uK;
               vec4 mv = modelViewMatrix * vec4(ex, ey, ez, 1.0);
-              gl_PointSize = clamp((105.0 * aSeed.w * (0.45 + 0.85 * (1.0 - cycle))) / max(1.0, -mv.z), 3.0, 22.0);
+              gl_PointSize = clamp((95.0 * aSeed.w * (0.45 + 0.85 * (1.0 - cycle))) / max(1.0, -mv.z), 2.5, 18.0);
               gl_Position = projectionMatrix * mv;
             }
           `,
@@ -8573,7 +8875,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
               if (d > 1.0) discard;
               float core = exp(-d * d * 8.5);
               float halo = exp(-d * d * 2.4) * 0.55;
-              vec3 col = mix(vec3(2.2, 0.32, 0.04), vec3(4.8, 2.6, 0.72), core);
+              vec3 col = mix(vec3(2.4, 0.30, 0.03), vec3(4.8, 2.5, 0.65), core);
               gl_FragColor = vec4(col * (core + halo) * vLife, 1.0);
             }
           `
@@ -8603,57 +8905,57 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             }
             if (s.beat === 0) boomed = false;
 
+            basaltUniforms.uTime.value = s.t;
+            basaltUniforms.uRupture.value = rup;
+            calderaMat.uniforms.uRupture.value = rup;
             lavaMat.uniforms.uTime.value = s.t;
             lavaMat.uniforms.uRupture.value = rup;
             faultSkyMat.uniforms.uRupture.value = rup;
+            faultSkyMat.uniforms.uTime.value = s.t;
+            smokeMat.uniforms.uTime.value = s.t;
+            smokeMat.uniforms.uRupture.value = rup;
 
-            magmaLight1.intensity = rup * 38;
-            magmaLight1.position.set(0.2, -0.4 + Math.sin(s.t * 3.0) * 0.2, 2.5);
-            magmaLight2.intensity = rup * 34;
-            magmaLight2.position.set(-0.6, -0.3 + Math.cos(s.t * 2.6) * 0.2, -3.5);
-
-            // Deterministically update all 1,024 3D beveled hexagonal basalt columns!
+            // Deterministically update all 1,156 sculpted Icelandic columnar basalt monoliths!
             for (let i = 0; i < COUNT; i++) {
               const m = colMeta[i];
-              const prox = Math.exp(-m.absD * 0.62);
-              const inChasm = m.absD < (0.18 + 1.38 * k);
-              // Shear opening + vertical tectonic uplift on shoulders + collapse inside chasm
-              const spreadX = m.side * k * (1.28 * Math.exp(-m.absD * 0.18));
+              const prox = Math.exp(-m.absD * 0.58);
+              const inChasm = m.absD < (0.20 + 1.48 * k);
+              const spreadX = m.side * k * (1.35 * Math.exp(-m.absD * 0.16));
+              // Columns inside chasm fracture & plunge down into molten lava; canyon rim upheaves dramatically!
               const heaveY = inChasm
-                ? -k * (2.65 - m.absD * 0.65 + m.jit * 0.6)
-                : k * prox * (1.35 + m.side * 0.42 + m.jit * 0.55);
-              const slipZ = m.side * k * 0.55 * prox;
+                ? -k * (2.85 - m.absD * 0.62 + m.jit * 0.95)
+                : k * prox * (1.25 + m.side * 0.35 + m.jit * 0.75);
+              const slipZ = m.side * k * 0.52 * prox;
 
-              dummy.position.set(m.bx + spreadX, -2.55 + m.baseStep + heaveY, m.bz + slipZ);
-              const tilt = k * prox * 0.26;
-              dummy.rotation.set(m.tiltAxisX * tilt, 0, -m.side * tilt * 0.85 + m.tiltAxisZ * tilt * 0.4);
-              dummy.scale.set(1, 1, 1);
+              dummy.position.set(m.bx + spreadX, -2.75 + m.baseStep + heaveY, m.bz + slipZ);
+              const tilt = k * (inChasm ? 0.42 : prox * 0.24);
+              dummy.rotation.set(m.tiltAxisX * tilt, m.yawRot, -m.side * tilt * 0.85 + m.tiltAxisZ * tilt * 0.38);
+              dummy.scale.set(m.scaleXZ, 1.0, m.scaleXZ);
               dummy.updateMatrix();
               columnsIM.setMatrixAt(i, dummy.matrix);
 
-              heatAttr.array[i] = clamp(prox * (0.14 + 1.25 * rup), 0, 1.3);
+              heatAttr.array[i] = clamp(prox * (0.14 + 1.32 * rup), 0, 1.35);
             }
             columnsIM.instanceMatrix.needsUpdate = true;
             heatAttr.needsUpdate = true;
 
-            // Update GPU Gaussian volcanic embers above the chasm
             emberMat.uniforms.uTime.value = s.t;
             emberMat.uniforms.uRupture.value = rup;
             emberMat.uniforms.uK.value = k;
 
-            // Low grazing architectural angle in Beat 0 -> dramatic crane & bank over chasm in Beat 1
+            // Low grazing Icelandic canyon angle in Beat 0 -> dramatic sweeping crane over erupting basalt gorge in Beat 1!
             camera.aspect = ctx.aspect;
-            const camX = lerp(2.6, 4.2, k) + s.mouse.x * 0.8;
-            const camY = lerp(2.35, 5.45, k) + s.mouse.y * 0.4;
-            const camZ = lerp(8.8, 10.4, k);
+            const camX = lerp(2.2, 3.8, k) + s.mouse.x * 0.8;
+            const camY = lerp(2.15, 4.95, k) + s.mouse.y * 0.4;
+            const camZ = lerp(8.4, 10.6, k);
             camera.position.set(camX, camY, camZ);
-            camera.lookAt(lerp(0.2, 0.0, k), lerp(-0.15, -0.65, k), -1.8);
+            camera.lookAt(lerp(0.1, 0.0, k), lerp(-0.10, -0.55, k), -2.5);
             camera.updateProjectionMatrix();
 
             if (s.beat === 0) {
               dom.querySelector("#s8-h").textContent = pick(s, "每年只移三厘米，慢得像指甲生长。", "Three centimetres a year — as slow as a fingernail.");
-              dom.querySelector("#s8-s").textContent = pick(s, "在漫长的平静期里，上千根六方玄武岩柱严丝合缝、看似永恒静止。", "For decades, interlocking hexagonal basalt columns look permanently still.");
-              dom.querySelector("#s8-r").textContent = "COLUMNAR BASALT ARRAY (1,024 PRISMS)  ·  CREEP = 3.2 cm/yr";
+              dom.querySelector("#s8-s").textContent = pick(s, "在漫长的平静期里，上千根冰岛柱状玄武岩严丝合缝、看似永恒静止。", "For decades, interlocking Icelandic basalt columns look permanently still.");
+              dom.querySelector("#s8-r").textContent = "ICELANDIC COLUMNAR BASALT (1,156 MONOLITHS)  ·  CREEP = 3.2 cm/yr";
             } else {
               dom.querySelector("#s8-h").textContent = pick(s, "慢积蓄，快崩塌。", "Slow accumulation. Sudden rupture.");
               dom.querySelector("#s8-s").textContent = pick(s, "被压抑的势能从不消失，它只等突破摩擦极限的那一秒集中兑现。", "Suppressed stress never vanishes — it cashes out all at once.");

@@ -159,3 +159,8 @@ Never build mountains from coarse vertex-colored noise cones or sea islands from
   3. Stratified vertical columnar basalt cliffs with crevice AO;
   4. Wind-swept Faroe-Islands moss & heather turf crown + exponential dusk horizon haze.
 - **Cleaved Granite Outcrops (`ctx.createMossyBoulder`)**: `IcosahedronGeometry(1, 5)` sculpted by 5 deterministic fracture cleavage planes + finite-difference rock-strata micro-normals & wet tidal skirts (zero blurry potatoes).
+
+- **Sculpted Icelandic Columnar Basalt & Pahoehoe Magma Canyon (`#fault` V11 Standard)**:
+  - **NEVER use bare smooth `extrudePolygon(6)` prisms** (they read as plastic board-game hex tiles). Subdivide every column (`24` perimeter × `18` vertical segments) with irregular hexagonal corner radii, chipped vertical bevels, horizontal cooling-joint grooves, and a **concave fractured "ball-and-socket" multi-ring top cap** (verify outward CCW winding on BOTH side walls and top cap!).
+  - **Per-Pixel Obsidian-Charcoal Basalt Shader**: Keep outer columns pitch-dark Reynisfjara charcoal (`#0f1218..#353a44`) with crisp cool twilight top-cap sheen, restricting fiery crimson-orange reflection & incandescent micro-fissures strictly to inner cliff faces facing the chasm (`dot(N, Llava) > 0`), and keep fog dark volcanic obsidian (`0x0d0a0f`) so foreground rock never washes out to muddy brown.
+  - **Pahoehoe Lava River + Obsidian Caldera Horizon**: Keep ~78% dark bumped ropy obsidian crust plates shearing over narrow blazing 1200°C Planckian magma veins, backed by dark volcanic caldera ridges (never green-moss islands) and rising backlit ash smoke wisps.
