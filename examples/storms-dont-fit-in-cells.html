@@ -4478,7 +4478,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
         const camera = new THREE.PerspectiveCamera(35, 16 / 9, 0.1, 120);
 
-        // Deep Cosmic Nebula Abyss Sphere — completely hidden on stark Beat 0, revealed as sheet shatters!
+        // Deep Photographic Milky Way Cosmos Dome (Dark Dust Rift Lanes + Multi-Temperature Stars + Diffraction Spikes!)
         const abyssMat = new THREE.ShaderMaterial({
           side: THREE.BackSide,
           depthWrite: false,
@@ -4490,17 +4490,41 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             uniform float uTime, uReveal;
             ${GLSL_COMMON}
             void main() {
-              vec2 uv = vec2(atan(vP.z, vP.x) * 2.2, vP.y * 3.5);
-              float n1 = fbm(uv * 1.8 + vec2(uTime * 0.03, -uTime * 0.02));
-              float n2 = fbm(uv * 4.2 - vec2(n1 * 1.4, uTime * 0.04));
-              vec3 neb = vec3(0.0025, 0.0045, 0.011)
-                       + vec3(0.24, 0.13, 0.045) * pow(n1, 3.0) * uReveal
-                       + vec3(0.04, 0.16, 0.34) * pow(n2, 3.2) * uReveal;
-              vec2 sg = uv * 105.0;
-              vec2 sid = floor(sg);
-              vec2 sf = fract(sg) - 0.5 - (vec2(hash12(sid), hash12(sid + 13.7)) - 0.5) * 0.58;
-              float st = exp(-dot(sf, sf) * 62.0) * step(0.972, hash12(sid + 7.3)) * 2.1 * uReveal;
-              gl_FragColor = vec4(neb + vec3(0.96, 0.92, 0.84) * st, 1.0);
+              vec3 d = normalize(vP);
+              // Tilted galactic plane coordinate so a diagonal Milky Way band sweeps behind the shattered shards!
+              float galY = d.y * 0.82 - d.x * 0.48 + d.z * 0.31;
+              float galX = atan(d.z, d.x);
+              vec2 uv = vec2(galX * 2.4, galY * 3.8);
+
+              float band = exp(-galY * galY * 7.5);
+              float n1 = fbm(uv * 2.2 + vec2(uTime * 0.014, -uTime * 0.01));
+              float n2 = fbm(uv * 5.2 - vec2(n1 * 1.6, uTime * 0.018));
+              // Dark molecular dust lanes bisecting the bright galactic core!
+              float dustLane = smoothstep(0.36, 0.72, fbm(uv * 3.4 + vec2(n2 * 1.1, 2.3))) * band;
+
+              vec3 space = vec3(0.002, 0.0035, 0.0085);
+              vec3 warmCore = vec3(0.32, 0.17, 0.075) * pow(n1, 2.2) * band * (1.0 - dustLane * 0.72);
+              vec3 coolNeb  = vec3(0.055, 0.165, 0.38) * pow(n2, 2.6) * (0.35 + 0.65 * band) * (1.0 - dustLane * 0.55);
+              vec3 neb = space + (warmCore + coolNeb) * uReveal * 0.85;
+
+              // Two-tier Planckian starfield (thousands of crisp pinpoint stars + rare bright stars with 4-point optical diffraction spikes!)
+              vec2 sg1 = uv * 95.0;
+              vec2 id1 = floor(sg1);
+              vec2 f1  = fract(sg1) - 0.5 - (vec2(hash12(id1), hash12(id1 + 13.7)) - 0.5) * 0.62;
+              float r1 = hash12(id1 + 7.3);
+              float star1 = exp(-dot(f1, f1) * 90.0) * step(0.955, r1) * (0.65 + 0.35 * sin(uTime * 2.5 + r1 * 40.0));
+              vec3 starCol1 = mix(vec3(0.68, 0.82, 1.0), vec3(1.0, 0.84, 0.62), hash12(id1 + 29.1));
+
+              vec2 sg2 = uv * 28.0;
+              vec2 id2 = floor(sg2);
+              vec2 f2  = fract(sg2) - 0.5 - (vec2(hash12(id2 + 3.1), hash12(id2 + 19.4)) - 0.5) * 0.52;
+              float r2 = hash12(id2 + 11.7);
+              float isBright = step(0.986, r2);
+              float spike = (exp(-abs(f2.x) * 44.0) * exp(-abs(f2.y) * 5.5) + exp(-abs(f2.y) * 44.0) * exp(-abs(f2.x) * 5.5)) * 0.55;
+              float star2 = (exp(-dot(f2, f2) * 115.0) * 2.8 + spike) * isBright;
+              vec3 starCol2 = mix(vec3(0.76, 0.90, 1.0), vec3(1.0, 0.86, 0.68), hash12(id2 + 41.2));
+
+              gl_FragColor = vec4(neb + (starCol1 * star1 * 1.9 + starCol2 * star2) * uReveal, 1.0);
             }
           `
         });
@@ -4685,34 +4709,35 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             }
             if (s.beat === 0) stagePlayed = 0;
 
-            // Watchmaker Caliper stays completely off-stage on Beat 0 for stark flat simplicity, then sweeps in on Beat 1!
+            // Watchmaker Caliper sweeps in on Beat 1 and settles cleanly framed in upper-right third (ZERO awkward edge cropping!)
             caliper.root.visible = s.beat > 0 || clampK > 0.01;
             caliper.root.position.set(
               lerp(5.2, 0.58, clampK) + shatK * 1.15,
-              0.06 + shatK * 2.25,
-              lerp(2.2, 0.12, clampK) - shatK * 0.65
+              0.06 + shatK * 1.42,
+              lerp(2.2, 0.12, clampK) - shatK * 0.18
             );
-            caliper.root.rotation.set(shatK * 0.38, lerp(-0.48, -0.04, clampK), -shatK * 0.24);
+            caliper.root.rotation.set(shatK * 0.32, lerp(-0.48, -0.10, clampK), -shatK * 0.18);
             caliper.slider.position.x = lerp(0.55, -0.68, clampK);
             caliper.roller.rotation.y = clampK * 9.0;
 
-            // Update all 192 beveled 3D tiles!
+            // Update all 192 beveled 3D tiles — dramatic outward fracture with sculptural floating shards suspended in 3D cosmic depth!
             for (let i = 0; i < N_TILES; i++) {
               const m = tileMeta[i];
               const lk = clamp((shatK - m.delay) / (1.0 - m.delay), 0, 1);
               const e = Ease.out3(lk);
-              const floatWobble = lk > 0.01 ? Math.sin(s.t * 1.4 + i) * 0.08 * lk : 0;
+              const keepInFrame = (i % 3 === 0) ? 0.56 : 0.88;
+              const floatWobble = lk > 0.01 ? Math.sin(s.t * 1.15 + i * 0.7) * 0.14 * lk : 0;
               dummy.position.set(
-                m.x + m.vx * e,
-                -0.025 + m.vy * Math.sin(lk * Math.PI * 0.72) + floatWobble - lk * 0.55,
-                m.z + m.vz * e
+                m.x + m.vx * e * keepInFrame,
+                -0.025 + m.vy * Math.sin(lk * Math.PI * 0.68) * keepInFrame + floatWobble + (i % 3 === 0 ? lk * 0.45 : -lk * 0.35),
+                m.z + m.vz * e * keepInFrame
               );
-              dummy.rotation.set(m.rx * e, m.ry * e, m.rz * e);
-              const sc = 1.0 - lk * 0.18;
+              dummy.rotation.set(m.rx * e + s.t * 0.08 * lk, m.ry * e + s.t * 0.06 * lk, m.rz * e);
+              const sc = 1.0 - lk * 0.14;
               dummy.scale.setScalar(sc);
               dummy.updateMatrix();
               tilesIM.setMatrixAt(i, dummy.matrix);
-              glowAttr.array[i] = Math.sin(clamp(lk * 1.3, 0, 1) * Math.PI) * 1.35;
+              glowAttr.array[i] = Math.sin(clamp(lk * 1.3, 0, 1) * Math.PI) * 1.35 + (i % 3 === 0 ? 0.22 * lk : 0);
             }
             tilesIM.instanceMatrix.needsUpdate = true;
             glowAttr.needsUpdate = true;
@@ -4828,24 +4853,25 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           for (let gy = 0; gy < 4; gy++) {
             for (let gx = 0; gx < 4; gx++) {
               const x0 = gx * T, y0 = gy * T;
-              const tone = 24 + ((gx * 7 + gy * 13) % 11) * 1.4;
-              fc.fillStyle = `rgb(${tone|0},${(tone + 2)|0},${(tone + 6)|0})`;
+              // Rich dark architectural basalt-slate museum gallery stone (deepens contrast against golden brass pendulums!)
+              const tone = 13 + ((gx * 7 + gy * 13) % 9) * 1.1;
+              fc.fillStyle = `rgb(${tone|0},${(tone + 1)|0},${(tone + 4)|0})`;
               fc.fillRect(x0 + 3, y0 + 3, T - 6, T - 6);
               // Subtle honed travertine mineral veins inside each tile
               for (let v = 0; v < 18; v++) {
                 const vx = x0 + ((v * 53 + gx * 91) % (T - 20)) + 10;
                 const vy = y0 + ((v * 37 + gy * 73) % (T - 20)) + 10;
-                fc.fillStyle = v % 2 === 0 ? "rgba(255,248,236,0.035)" : "rgba(0,0,0,0.08)";
+                fc.fillStyle = v % 2 === 0 ? "rgba(255,245,230,0.028)" : "rgba(0,0,0,0.12)";
                 fc.fillRect(vx, vy, 28 + (v % 3) * 18, 2 + (v % 2));
-                fr.fillStyle = v % 2 === 0 ? "#484848" : "#6c6c6c";
+                fr.fillStyle = v % 2 === 0 ? "#424242" : "#646464";
                 fr.fillRect(vx, vy, 26, 3);
               }
               // Recessed stone tile grout joints
-              fb.strokeStyle = "#222222"; fb.lineWidth = 5;
+              fb.strokeStyle = "#181818"; fb.lineWidth = 5;
               fb.strokeRect(x0 + 1.5, y0 + 1.5, T - 3, T - 3);
-              fc.strokeStyle = "#090b0f"; fc.lineWidth = 4;
+              fc.strokeStyle = "#06080c"; fc.lineWidth = 4;
               fc.strokeRect(x0 + 1.5, y0 + 1.5, T - 3, T - 3);
-              fr.strokeStyle = "#c8c8c8"; fr.lineWidth = 5;
+              fr.strokeStyle = "#b8b8b8"; fr.lineWidth = 5;
               fr.strokeRect(x0 + 1.5, y0 + 1.5, T - 3, T - 3);
             }
           }
@@ -4927,7 +4953,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           scene.add(bolts);
         });
 
-        // Deep Obsidian Mirror Reflecting Pool (8-octave liquid capillary ripples + warm gallery wall & spotlight reflections!)
+        // Deep Obsidian Mirror Reflecting Pool (Crisp Calm Liquid Glass + Concentric Harmonic Micro-Ripples + Reflected Golden Pendulum Arcs!)
         const waterMat = new THREE.ShaderMaterial({
           transparent: true,
           uniforms: { uTime: { value: 0 }, uCamPos: { value: new THREE.Vector3() } },
@@ -4940,29 +4966,41 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             ${ctx.GLSL_COMMON}
             void main() {
               vec2 p = vW.xz;
-              vec2 grad = vec2(0.0);
-              vec2 dir = vec2(0.82, 0.57);
-              float fr = 1.6, amp = 0.018, sp = 1.3;
-              mat2 rot = mat2(0.7373, 0.6755, -0.6755, 0.7373);
-              for (int i = 0; i < 6; i++) {
-                float ph = dot(p, dir) * fr - uTime * sp + float(i) * 1.9;
-                grad += dir * cos(ph) * fr * amp;
-                dir = rot * dir; fr *= 1.45; amp *= 0.68; sp *= 1.1;
-              }
+              // Crisp calm obsidian mirror surface disturbed ONLY by delicate concentric acoustic resonance rings & fine micro-ripples!
+              float r1 = length(p - vec2(-1.4, -2.2));
+              float r2 = length(p - vec2( 1.5,  2.4));
+              float ringGrad1 = cos(r1 * 9.5 - uTime * 2.6) * exp(-r1 * 0.42) * 0.014;
+              float ringGrad2 = cos(r2 * 8.5 - uTime * 2.2 + 1.4) * exp(-r2 * 0.42) * 0.012;
+              vec2 grad = normalize(p - vec2(-1.4, -2.2) + 1e-4) * ringGrad1
+                        + normalize(p - vec2( 1.5,  2.4) + 1e-4) * ringGrad2;
+              grad += vec2(sin(p.x * 4.2 + p.y * 2.8 - uTime * 1.1), cos(p.y * 4.6 - p.x * 2.4 + uTime * 0.9)) * 0.0055;
+
               vec3 N = normalize(vec3(-grad.x, 1.0, -grad.y));
               vec3 V = normalize(uCamPos - vW);
               vec3 R = reflect(-V, N);
-              float fres = 0.04 + 0.96 * pow(1.0 - max(dot(N, V), 0.0), 4.6);
+              float fres = 0.06 + 0.94 * pow(1.0 - max(dot(N, V), 0.0), 4.2);
 
-              // Reflected vertical walnut acoustic slats & overhead warm museum track-lights!
-              float slatRefl = 0.5 + 0.5 * sin((vW.x + R.x * 11.0) * 10.8);
-              vec3 wallRefl = mix(vec3(0.012, 0.014, 0.020), vec3(0.11, 0.072, 0.042), slatRefl * smoothstep(-0.2, 0.65, -R.z));
-              float spotRefl = exp(-pow(vW.x * 0.65 + R.x * 4.5, 2.0)) * (0.55 + 0.45 * sin(vW.z * 1.7 + R.z * 3.0));
-              vec3 L = normalize(vec3(0.18, 0.94, 0.28));
-              float spec = pow(max(dot(reflect(-L, N), V), 0.0), 220.0) * 2.8;
-              vec3 obsidian = vec3(0.0025, 0.004, 0.008);
-              vec3 col = mix(obsidian, wallRefl + vec3(0.55, 0.36, 0.16) * spotRefl * 0.42, fres * 0.88) + vec3(1.5, 1.15, 0.68) * spec;
-              gl_FragColor = vec4(col, 0.92);
+              // Crisp vertical architectural walnut acoustic slat reflection + overhead warm gallery spotlights!
+              float slatRefl = 0.5 + 0.5 * sin((vW.x + R.x * 12.0) * 10.8);
+              vec3 wallRefl = mix(vec3(0.008, 0.010, 0.016), vec3(0.11, 0.070, 0.038), slatRefl * smoothstep(-0.2, 0.65, -R.z));
+
+              // Mirrored golden-brass twin helix shimmer dancing down the centerline of the obsidian pool!
+              float zNorm = clamp((vW.z + 7.5) / 15.0, 0.0, 1.0);
+              float waveX = sin(zNorm * 12.566 + uTime * 2.1) * 1.65;
+              float bobRefl = exp(-pow((abs(vW.x) - abs(waveX)) * 1.45, 2.0)) * smoothstep(7.8, 4.5, abs(vW.z));
+              float spotPool = exp(-pow(vW.x * 0.48, 2.0)) * (0.45 + 0.55 * pow(0.5 + 0.5 * cos(vW.z * 1.75), 3.0));
+
+              vec3 L = normalize(vec3(0.12, 0.96, 0.24));
+              float spec = pow(max(dot(reflect(-L, N), V), 0.0), 280.0) * 2.4;
+              vec3 obsidian = vec3(0.002, 0.003, 0.006);
+              vec3 reflCol = wallRefl
+                           + vec3(0.88, 0.58, 0.22) * bobRefl * 0.34
+                           + vec3(0.55, 0.36, 0.16) * spotPool * 0.24;
+              vec3 col = mix(obsidian, reflCol, fres * 0.90) + vec3(1.6, 1.22, 0.72) * spec;
+              // Soft vignette edge darkening near basalt kerb
+              float kerbAO = smoothstep(4.55, 3.65, abs(vW.x)) * smoothstep(9.1, 7.8, abs(vW.z));
+              col *= (0.45 + 0.55 * kerbAO);
+              gl_FragColor = vec4(col, 0.95);
             }
           `
         });
@@ -5257,12 +5295,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
         const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 180);
 
-        // Warm core point light + front watchmaker key light so guilloché dials & blued hands gleam!
-        const coreLight = new THREE.PointLight(0xffb866, 48, 35, 1.3);
+        // Calibrated studio watchmaker lighting (prevents inner pocket-watch dials from blowing out white near core!)
+        const coreLight = new THREE.PointLight(0xffb45c, 11.5, 32, 1.65);
         scene.add(coreLight);
-        const coolRim = new THREE.DirectionalLight(0x8bb8ff, 1.35);
+        const coolRim = new THREE.DirectionalLight(0x8bb8ff, 1.05);
         coolRim.position.set(-10, 8, 6);
-        const frontKey = new THREE.DirectionalLight(0xfff1dc, 1.85);
+        const frontKey = new THREE.DirectionalLight(0xfff1dc, 1.08);
         frontKey.position.set(5, 7, 14);
         scene.add(coolRim, frontKey);
 
@@ -5333,12 +5371,13 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
                     float radialFade = smoothstep(1.58, 2.15, hr) * (1.0 - smoothstep(4.8, 7.8, hr));
 
                     vec3 orbDir = normalize(vec3(-hit.z, 0.0, hit.x));
-                    float doppler = clamp(1.0 + 0.56 * dot(orbDir, -v) * sqrt(2.1 / hr), 0.35, 1.92);
-                    float temp = pow(doppler, 3.0) * radialFade * (0.50 + 0.85 * spiral) * fineRings;
+                    float doppler = clamp(1.0 + 0.64 * dot(orbDir, -v) * sqrt(2.1 / hr), 0.30, 1.98);
+                    float temp = pow(doppler, 2.85) * radialFade * (0.48 + 0.85 * spiral) * fineRings;
 
-                    vec3 hotCol = mix(vec3(0.92, 0.22, 0.05), vec3(1.50, 0.88, 0.44), clamp(doppler - 0.42, 0.0, 1.0));
-                    hotCol = mix(hotCol, vec3(2.35, 2.18, 1.95), clamp((doppler - 1.22) * 1.4, 0.0, 1.0));
-                    accumDisk += hotCol * temp * 1.32 * uDiskGain;
+                    // Relativistic Doppler color temperature: deep crimson receding -> fiery gold -> incandescent blue-white approaching!
+                    vec3 hotCol = mix(vec3(0.76, 0.14, 0.03), vec3(1.48, 0.78, 0.34), clamp(doppler - 0.36, 0.0, 1.0));
+                    hotCol = mix(hotCol, vec3(2.15, 2.22, 2.45), clamp((doppler - 1.24) * 1.35, 0.0, 1.0));
+                    accumDisk += hotCol * temp * 1.18 * uDiskGain;
                   }
                 }
               }
@@ -5446,7 +5485,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             <h1 class="st-headline" id="s3-h"></h1>
             <p class="st-sub" id="s3-s"></p>
           </div>
-          <div id="s3-clocks" style="position:absolute;left:116px;bottom:76px;display:flex;gap:56px">
+          <div id="s3-clocks" style="position:absolute;left:100px;bottom:66px;display:flex;gap:52px;padding:14px 26px;border-radius:10px;background:rgba(4,7,14,0.62);border:1px solid rgba(255,212,152,0.18)">
             <div>
               <div class="st-readout" id="s3-c1-lbl" style="position:static;opacity:0.78"></div>
               <div class="st-bignum" id="s3-c1" style="position:static;font-size:58px">00.0 s</div>
@@ -5895,6 +5934,75 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         roofTrim.position.set(cabX, 1.41, 0);
         outpost.add(roofEave, roofPitch, roofSnow, roofTrim);
 
+        // 16 Crystalline Glinting Icicles hanging along the snow-capped octagonal observatory roof eaves!
+        const iceMat = new THREE.MeshPhysicalMaterial({ color: 0xd8f4ff, roughness: 0.06, metalness: 0.05, clearcoat: 1.0, transparent: true, opacity: 0.82 });
+        for (let ic = 0; ic < 16; ic++) {
+          const ia = (ic / 16) * Math.PI * 2;
+          const icLen = 0.09 + (ic % 3) * 0.045;
+          const icicle = new THREE.Mesh(new THREE.ConeGeometry(0.014, icLen, 6), iceMat);
+          icicle.rotation.x = Math.PI;
+          icicle.position.set(cabX + Math.cos(ia) * 0.89, 1.36 - icLen * 0.5, Math.sin(ia) * 0.89);
+          outpost.add(icicle);
+        }
+
+        // 420 Drifting Arctic Diamond-Dust Snow Flurries catching warm observatory lantern & emerald aurora!
+        const SNOW_N = 420;
+        const snPos = new Float32Array(SNOW_N * 3);
+        const snSeed = new Float32Array(SNOW_N * 3);
+        let snRng = 8821;
+        const srnd = () => { snRng = (snRng * 16807) % 2147483647; return (snRng - 1) / 2147483646; };
+        for (let i = 0; i < SNOW_N; i++) {
+          snPos[i * 3]     = (srnd() - 0.5) * 26.0;
+          snPos[i * 3 + 1] = srnd() * 11.0;
+          snPos[i * 3 + 2] = -14.0 + srnd() * 25.0;
+          snSeed[i * 3]     = srnd() * 6.283;
+          snSeed[i * 3 + 1] = 0.55 + srnd() * 1.15;
+          snSeed[i * 3 + 2] = srnd();
+        }
+        const snowGeo = new THREE.BufferGeometry();
+        snowGeo.setAttribute("position", new THREE.BufferAttribute(snPos, 3));
+        snowGeo.setAttribute("aSnow", new THREE.BufferAttribute(snSeed, 3));
+        const snowFlurryMat = new THREE.ShaderMaterial({
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+          uniforms: { uTime: { value: 0 }, uStorm: { value: 0.1 } },
+          vertexShader: `
+            attribute vec3 aSnow;
+            uniform float uTime;
+            varying vec3 vWPos;
+            varying float vTwk;
+            void main() {
+              vec3 p = position;
+              p.y = mod(p.y - uTime * (0.42 + aSnow.y * 0.35), 11.0);
+              p.x += sin(uTime * 0.85 + aSnow.x + p.y * 0.5) * 0.65;
+              p.z += cos(uTime * 0.65 + aSnow.x * 1.4) * 0.45;
+              vWPos = p;
+              vTwk = 0.55 + 0.45 * sin(uTime * 4.5 + aSnow.x * 8.0);
+              vec4 mv = modelViewMatrix * vec4(p, 1.0);
+              gl_PointSize = clamp(aSnow.y * 28.0 / max(-mv.z, 1.8), 1.6, 7.5);
+              gl_Position = projectionMatrix * mv;
+            }
+          `,
+          fragmentShader: `
+            precision highp float;
+            varying vec3 vWPos;
+            varying float vTwk;
+            uniform float uStorm;
+            void main() {
+              vec2 c = gl_PointCoord * 2.0 - 1.0;
+              float r2 = dot(c, c);
+              if (r2 > 1.0) discard;
+              float dLantern = length(vWPos - vec3(-3.2, 1.45, 5.2));
+              float warm = exp(-dLantern * 0.28);
+              vec3 aurCol = mix(vec3(0.45, 0.72, 0.95), vec3(0.42, 1.25, 0.92), clamp(uStorm, 0.0, 1.0));
+              vec3 col = mix(aurCol, vec3(1.85, 1.15, 0.55), warm);
+              gl_FragColor = vec4(col * exp(-r2 * 5.2) * vTwk * 0.72, 1.0);
+            }
+          `
+        });
+        const snowFlurry = new THREE.Points(snowGeo, snowFlurryMat);
+        snowFlurry.frustumCulled = false;
+        scene.add(snowFlurry);
+
         // Stainless Steel Exhaust Chimney Flue Pipe with Rain Hood!
         const flue = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.55, 16), steel);
         flue.position.set(cabX - 0.52, 1.72, -0.35);
@@ -6102,6 +6210,8 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             fjordWaterMat.uniforms.uTime.value = s.t;
             fjordWaterMat.uniforms.uStorm.value = storm;
             fjordRange.update(s.t, storm);
+            snowFlurryMat.uniforms.uTime.value = s.t;
+            snowFlurryMat.uniforms.uStorm.value = storm;
             anemoHub.rotation.y = s.t * (3.2 + storm * 6.5);
 
             // Aurora sky light brightens the 3D snow peaks & brass dome during Beat 1!
@@ -6790,12 +6900,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         scene.add(flock);
 
         dom.innerHTML = `
-          <div class="st-header-stack">
+          <div class="st-header-stack" style="text-shadow:0 3px 22px rgba(4,8,16,0.92), 0 1px 4px rgba(0,0,0,0.95)">
             <h1 class="st-headline" id="s5-h"></h1>
-            <p class="st-sub" id="s5-s"></p>
+            <p class="st-sub" id="s5-s" style="color:rgba(246,244,240,0.94)"></p>
           </div>
           ${caliperHTML("TELEPHOTO 85mm → WIDE 24mm")}
-          <p class="st-readout" id="s5-r" style="left:116px;bottom:76px;color:#ffe3b8"></p>
+          <p class="st-readout" id="s5-r" style="left:116px;bottom:76px;color:#ffe3b8;text-shadow:0 2px 12px rgba(0,0,0,0.92)"></p>
         `;
         const cal = dom.querySelector(".caliper-box");
 
@@ -7577,6 +7687,32 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         laserBounceLight.position.set(0.15, 0.72, 0.28);
         scene.add(laserBounceLight);
 
+        // Projected Prism Spectral Caustic Pool shimmering directly across the slate optical table beneath the prism!
+        const causticMat = new THREE.ShaderMaterial({
+          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+          uniforms: { uDisp: { value: 0 }, uTime: { value: 0 } },
+          vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+          fragmentShader: `
+            precision highp float; varying vec2 vUv; uniform float uDisp, uTime;
+            vec3 spec(float u) {
+              vec3 c = 0.5 + 0.5 * cos(6.28318 * (u * 0.82 + vec3(0.0, 0.33, 0.67)));
+              return pow(max(c, 0.0), vec3(1.5)) * vec3(1.3, 1.15, 1.45);
+            }
+            void main() {
+              vec2 p = vUv * 2.0 - 1.0;
+              float r = length(p * vec2(0.85, 1.25));
+              float env = exp(-r * r * 3.6) * smoothstep(1.0, 0.2, r);
+              float ripple = 0.72 + 0.28 * sin(p.x * 16.0 - p.y * 10.0 + uTime * 1.4);
+              vec3 col = mix(vec3(0.75, 0.90, 1.25), spec(clamp(0.5 + p.y * 0.55, 0.0, 1.0)), uDisp);
+              gl_FragColor = vec4(col * env * ripple * (0.28 + 0.42 * uDisp), 1.0);
+            }
+          `
+        });
+        const prismCaustic = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.4), causticMat);
+        prismCaustic.rotation.x = -Math.PI / 2;
+        prismCaustic.position.set(1.25, -1.16, 0.35);
+        scene.add(prismCaustic);
+
         // 4c. 450 ILLUMINATED DARKROOM TYNDALL DUST MOTES (Sparkling ONLY inside the incident laser & spectral fan!)
         const DUST_N = 450;
         const dustPos = new Float32Array(DUST_N * 3);
@@ -7838,6 +7974,9 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             beamMat.uniforms.uTime.value = s.t;
             dustMat.uniforms.uTime.value = s.t;
             dustMat.uniforms.uDisp.value = disp;
+            causticMat.uniforms.uTime.value = s.t;
+            causticMat.uniforms.uDisp.value = disp;
+            prismCaustic.position.z = 0.28 - (prismYaw - 0.52) * 0.75;
             innerCore.position.set(-0.32, 0.55, 0.02);
             innerCore.rotation.y = (prismYaw - 0.52) * -0.18;
 
@@ -7994,10 +8133,15 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         innerBezel.position.z = 0.08;
         portholeGroup.add(innerBezel);
 
-        const boltRing = CAD.hexBoltRing(24, 2.20, 0.068, 0.09, brass);
+        const boltRing = CAD.hexBoltRing(24, 2.18, 0.082, 0.115, brass);
         boltRing.rotation.x = Math.PI / 2;
-        boltRing.position.z = 0.16;
+        boltRing.position.z = 0.258;
         portholeGroup.add(boltRing);
+
+        // Recessed copper-bronze pressure gasket & subtle curved viewport glass rim reflection!
+        const gasketRing = new THREE.Mesh(new THREE.TorusGeometry(2.02, 0.036, 14, 72), mats.castIron({ color: 0x0b0e13, roughness: 0.55 }));
+        gasketRing.position.z = 0.17;
+        portholeGroup.add(gasketRing);
 
         // Twin Watchmaker-Grade Naval Brass Bourdon Submersible Instrument Cluster (framed 100% cleanly inside right third!)
         const gaugePrimary = createBourdonGauge({
@@ -8005,7 +8149,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           unit: "PRESSURE · ATM", subtitle: "DEPTH", maker: "BOURDON · BREST 1960",
           redStartFrac: 0.78, scale2Max: 4000, scale2Unit: "m", hasPipe: true
         });
-        gaugePrimary.group.position.set(2.34, -0.56, 0.30);
+        gaugePrimary.group.position.set(2.46, -0.58, 0.42);
         gaugePrimary.group.rotation.y = -0.22;
         portholeGroup.add(gaugePrimary.group);
 
@@ -8014,7 +8158,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           unit: "O₂ RESERVE", subtitle: "HULL BAR", maker: "SPIROTECHNIQUE",
           redStartFrac: 0.82, scale2Max: 200, scale2Unit: "bar", hasPipe: true
         });
-        gaugeSub.group.position.set(2.44, 0.42, 0.30);
+        gaugeSub.group.position.set(2.54, 0.44, 0.42);
         gaugeSub.group.rotation.y = -0.22;
         portholeGroup.add(gaugeSub.group);
 
@@ -8233,21 +8377,21 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
               uniform vec3 uCore, uRim;
               void main() {
                 float ndv = abs(dot(normalize(vN), normalize(vV)));
-                float fres = pow(1.0 - ndv, 1.85);
-                float pulse = 0.78 + 0.22 * sin(uTime * 2.05 + uPhase);
-                vec3 c = mix(uCore * 0.42, uCore * 1.15 + uRim * 0.25, fres);
-                gl_FragColor = vec4(c * pulse * uGlow * 0.68, 1.0);
+                float fres = pow(1.0 - ndv, 2.15);
+                float pulse = 0.80 + 0.20 * sin(uTime * 2.05 + uPhase);
+                vec3 c = mix(uCore * 0.28, uCore * 0.88 + uRim * 0.22, fres);
+                gl_FragColor = vec4(c * pulse * uGlow * 0.44, 1.0);
               }
             `
           });
           const gonadGrp = new THREE.Group();
-          gonadGrp.position.y = 0.26;
+          gonadGrp.position.y = 0.24;
           for (let l = 0; l < 4; l++) {
             const a = (l / 4) * Math.PI * 2 + Math.PI * 0.25;
             const lobe = new THREE.Mesh(gonadLobeGeo, gonadMat);
-            lobe.rotation.x = Math.PI * 0.5;
+            lobe.rotation.x = Math.PI * 0.5 + 0.34;
             lobe.rotation.z = a + Math.PI * 0.75;
-            lobe.position.set(Math.cos(a) * 0.14, 0, Math.sin(a) * 0.14);
+            lobe.position.set(Math.cos(a) * 0.14, -0.02, Math.sin(a) * 0.14);
             gonadGrp.add(lobe);
           }
 
@@ -8449,17 +8593,19 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
             uniform float uRupture;
             ${GLSL_COMMON}
             void main() {
-              vec3 N = normalize(vWNorm);
-              float n = fbm(vWPos.xz * 0.35 + vec2(vWPos.y * 0.45));
-              float strata = sin(vWPos.y * 2.8 + n * 3.5) * 0.5 + 0.5;
-              vec3 darkVolc = mix(vec3(0.012, 0.012, 0.016), vec3(0.042, 0.036, 0.040), strata * 0.6 + n * 0.4);
-              // Fiery crimson volcanic rift glow illuminating lower inward-facing caldera slopes!
+              vec3 p = vWPos * 0.38;
+              float h0 = sin(p.y * 3.8 + fbm(p.xz * 1.2) * 3.2) * 0.5 + 0.5;
+              float crag = 1.0 - abs(fbm(p.xz * 2.2 + vec2(p.y * 1.4, -p.y * 0.9)) * 2.0 - 1.0);
+              vec3 N = normalize(vWNorm + vec3(crag - 0.5, (h0 - 0.5) * 0.5, fbm(p.xz * 3.0) - 0.5) * 0.35);
+              vec3 darkVolc = mix(vec3(0.010, 0.010, 0.014), vec3(0.048, 0.040, 0.044), h0 * 0.55 + crag * 0.45);
+              // Fiery crimson volcanic rift glow illuminating lower inward-facing caldera slopes + subtle distant lava vent veins!
               vec3 toRift = normalize(vec3(0.0, -2.0, -8.0) - vWPos);
-              float riftLit = max(dot(N, toRift), 0.0) * exp(-max(vWPos.y + 2.5, 0.0) * 0.24) * uRupture;
-              vec3 col = darkVolc + vec3(0.75, 0.14, 0.025) * riftLit;
+              float riftLit = max(dot(N, toRift), 0.0) * exp(-max(vWPos.y + 2.5, 0.0) * 0.22) * uRupture;
+              float ventCrack = (1.0 - smoothstep(0.0, 0.07, abs(fbm(vWPos.xz * 0.45 + vWPos.y * 0.25) - 0.5))) * exp(-max(vWPos.y + 1.8, 0.0) * 0.42) * uRupture;
+              vec3 col = darkVolc + vec3(0.82, 0.15, 0.025) * riftLit + vec3(2.4, 0.38, 0.04) * ventCrack * 0.45;
               float dist = length(cameraPosition - vWPos);
-              float fog = 1.0 - exp(-dist * 0.018);
-              col = mix(col, mix(vec3(0.03, 0.022, 0.030), vec3(0.24, 0.055, 0.018), uRupture * 0.75), clamp(fog, 0.0, 0.85));
+              float fog = 1.0 - exp(-dist * 0.017);
+              col = mix(col, mix(vec3(0.03, 0.022, 0.030), vec3(0.24, 0.055, 0.018), uRupture * 0.75), clamp(fog, 0.0, 0.84));
               gl_FragColor = vec4(col, 1.0);
             }
           `
@@ -9168,7 +9314,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
           const env = Math.exp(-(r * r) / 16.5);
           const roll = 0.80 + 0.34 * ridgedFbm(x * 0.52 + 1.8, z * 0.52 - 1.2)
                      + 0.14 * Math.sin(x * 0.62 + 0.4) * Math.cos(z * 0.54 - 0.3);
-          return 2.62 * env * roll - 0.55 * smoothstepJS(3.95, 5.55, r);
+          return 2.62 * env * roll - 0.82 * smoothstepJS(3.80, 5.15, r);
         }
 
         const SEG_R = 160;
@@ -9471,14 +9617,14 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         deskLight.shadow.bias = -0.0003;
         scene.add(deskLight, new THREE.AmbientLight(0xdce6f7, 0.42));
 
-        // 1. 3D Dark Walnut Executive Desk + Brushed Brass Inlay Rails
-        const desk = new THREE.Mesh(CAD.bevelBox(17.5, 0.45, 11.2, 0.04, 3), mats.walnut());
+        // 1. 3D Dark Walnut Executive Desk + Subtle Recessed Brushed Brass Inlay Rails
+        const desk = new THREE.Mesh(CAD.bevelBox(19.5, 0.45, 13.0, 0.04, 3), mats.walnut({ roughness: 0.42 }));
         desk.position.set(0, -0.46, 0);
         desk.receiveShadow = true;
         scene.add(desk);
 
-        [-4.55, 4.55].forEach((bz) => {
-          const inlay = new THREE.Mesh(CAD.bevelBox(15.6, 0.03, 0.06, 0.006, 2), mats.brass());
+        [-5.25, 5.25].forEach((bz) => {
+          const inlay = new THREE.Mesh(CAD.bevelBox(17.2, 0.025, 0.055, 0.005, 2), mats.brass());
           inlay.position.set(0, -0.228, bz);
           scene.add(inlay);
         });
@@ -9524,9 +9670,10 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
                 float frontMask = 1.0 - smoothstep(reach - 0.65, reach + 0.25, dist);
                 float edgeMask = smoothstep(0.0, 0.55, 5.0 - abs(p.x)) * smoothstep(0.0, 0.45, 2.82 - abs(p.z));
                 float env = frontMask * edgeMask * exp(-dist * 0.34) * smoothstep(0.0, 0.14, dist);
-                float phase = dist * 8.4 - uWaveT * 5.8;
-                p.y += sin(phase) * env * 0.062;
-                slope = normalize(d + 1e-5) * (cos(phase) * env * 0.014);
+                float phase = dist * 9.2 - uWaveT * 5.8;
+                p.y += sin(phase) * env * 0.036;
+                // Delicate optical refraction slope (keeps rewritten typography razor-crisp like clear water over cotton paper, ZERO rubbery warping!)
+                slope = normalize(d + 1e-5) * (cos(phase) * env * 0.0052);
               }
               vSlope = slope;
               vec4 wp = modelMatrix * vec4(p, 1.0);
@@ -9548,18 +9695,23 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
 
             void main() {
               vec3 srgb;
-              srgb.r = texture2D(tSheet, clamp(vUv + vSlope * 1.08, 0.0, 1.0)).r;
+              srgb.r = texture2D(tSheet, clamp(vUv + vSlope * 1.12, 0.0, 1.0)).r;
               srgb.g = texture2D(tSheet, clamp(vUv + vSlope * 1.00, 0.0, 1.0)).g;
-              srgb.b = texture2D(tSheet, clamp(vUv + vSlope * 0.92, 0.0, 1.0)).b;
-              vec3 lin = srgbToLin(srgb) * 0.90;
+              srgb.b = texture2D(tSheet, clamp(vUv + vSlope * 0.88, 0.0, 1.0)).b;
+              vec3 lin = srgbToLin(srgb) * 0.88;
 
-              vec3 N = normalize(vec3(-vSlope.x * 26.0, 1.0, -vSlope.y * 26.0));
+              // Warm museum desk-lamp directional spotlight pool centered over the spreadsheet
+              float lampPool = exp(-dot(vWorld.xz * vec2(0.18, 0.24), vWorld.xz * vec2(0.18, 0.24)));
+              lin *= (0.72 + 0.34 * lampPool);
+
+              vec3 N = normalize(vec3(-vSlope.x * 64.0, 1.0, -vSlope.y * 64.0));
               vec3 V = normalize(uCamPos - vWorld);
               vec3 L = normalize(vec3(0.35, 0.88, 0.42));
-              float ringStrength = clamp(length(vSlope) * 48.0, 0.0, 1.0);
-              float spec = pow(max(dot(reflect(-L, N), V), 0.0), 110.0) * ringStrength * 3.4;
-              lin = mix(lin, lin * vec3(0.94, 0.99, 1.02), ringStrength * 0.35);
-              lin += vec3(1.85, 1.65, 1.32) * spec;
+              float ringStrength = clamp(length(vSlope) * 145.0, 0.0, 1.0);
+              float spec = pow(max(dot(reflect(-L, N), V), 0.0), 130.0) * ringStrength * 3.8;
+              float caustic = pow(ringStrength, 1.8) * 0.22;
+              lin = mix(lin, lin * vec3(0.92, 0.99, 1.04), ringStrength * 0.42);
+              lin += vec3(1.95, 1.72, 1.38) * spec + vec3(0.28, 0.65, 0.82) * caustic;
               gl_FragColor = vec4(lin, 1.0);
             }
           `
@@ -9583,7 +9735,7 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
         scene.add(droplet);
 
         dom.innerHTML = `
-          <p class="st-readout" id="s10-r" style="left:116px;bottom:68px"></p>
+          <p class="st-readout" id="s10-r" style="left:108px;bottom:64px;padding:9px 20px;border-radius:7px;background:rgba(14,17,24,0.82);color:#f7dfb6;border:1px solid rgba(232,184,109,0.28);text-shadow:none"></p>
         `;
 
         let lastFormula = "";
