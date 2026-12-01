@@ -47,15 +47,20 @@ Top Awwwards / FWA 3D storytelling sites (Noomo, Active Theory, Lusion, Igloo) d
    - `gltf-transform optimize in.glb out.glb --compress meshopt --texture-compress webp` (or `gltfpack -i in.glb -o out.glb -cc -tc` for Draco/Meshopt + KTX2 BasisU GPU textures).
    - Target budget: **< 3–5 MB total compressed GLBs**, `< 100k` triangles per hero scene, `InstancedMesh` for crowds.
 
-### Path B: 100% Single-File Offline HTML with Embedded MIT Studio-Sculpted Morph-Target GLB (`cinematic-webgl-ppt` V9 Standard!)
-**HARD LESSON LEARNED (V8→V9 Backtest — NEVER build organic birds/animals via crude `CAD.lathe` + procedural code!)**:
-Hand-coding organic creatures (birds, mammals, fish) with `CAD.lathe` and extruded blades inevitably looks like a comical plastic "大鹅" (bloated toy goose) up close. Even for a **100% single-file offline HTML**, the winning technique is:
-1. **Use a Real Open-Source / MIT Studio-Sculpted Morph-Target `.glb` (`assets/vendor/Stork.glb`, only 76.8 KB!)**:
-   - Base64-embed the compact binary GLB directly into a zero-dependency runtime parser (`01b-bird-glb.js` → `window.parseEmbeddedBirdGLB(THREE, { normScale })`) that extracts `POSITION`, `indices`, `COLOR_0`, and all **13 real Blender vertex morph targets** (`morphAttributes.position` + smooth recomputed `morphAttributes.normal`), adding only **~100 KB** to the single-file offline HTML and requiring ZERO external `GLTFLoader` or network calls!
-2. **Shrink, Desynchronize Frequency, Desynchronize Phase, and Vary Scale Across 24–40 Cloned Meshes**:
-   - Share ONE parsed `BufferGeometry` + ONE `MeshPhysicalMaterial({ vertexColors: true, iridescence: 0.92, iridescenceIOR: 1.38 })` across **32+ real sculpted birds**.
-   - **Shrink** hero & mid-ground birds to realistic graceful scales (`0.21x .. 0.56x`, NEVER giant oversized models).
-   - **Asynchronous Frequency & Staggered Phase**: give every single bird its own `freq` (`0.72 .. 1.48`) and `phase` (`0.0 .. 1.0`), updating `morphTargetInfluences` as a pure function of `s.t` (`wA = 1 - frac`, `wB = frac` across adjacent frames). Every frozen frame shows natural multi-phase wingbeats (upstroke, downstroke, level glide).
+### Path B: 100% Single-File Offline HTML with Loop-Subdivided Morph-Target GLB & Aerodynamic Flight (`cinematic-webgl-ppt` V12 Standard!)
+**HARD LESSONS LEARNED (V8→V12 Backtest)**:
+- NEVER hand-code organic birds with `CAD.lathe` (looks like a comical plastic goose "大鹅").
+- NEVER ship raw low-poly 2011 `Stork.glb` unmodified up close (faceted 542-tri creases + dangling stick legs) and NEVER let foreground birds bob stationary in place!
+
+**V12 Studio-Grade Pipeline (Only ~110 KB Single-File Offline!)**:
+1. **Surgical Anatomy + Vertex Welding + 1-Level Loop Subdivision Across ALL 13 Morph Frames (`01b-bird-glb.js`)**:
+   - Remove unwanted disconnected stick-leg components (`zMin < -70`), refine aerodynamic seabird/shearwater neck & fanned tail proportions, weld duplicate seam vertices, and apply **Loop Subdivision Surface** simultaneously across all 13 Blender morph frames (`542 → 1,744` silky-smooth curved organic triangles, Int16 quantized + Base64 embedded = `109.9 KB`).
+   - Add per-pixel feather-barbule micro-striations + golden backlit sunset wing translucency (`onBeforeCompile`) on top of `MeshPhysicalMaterial({ vertexColors: true, iridescence: 0.88 })`.
+2. **True 3D Frenet-Serret Aerodynamic Flight Trajectories + Physics-Coupled Flap-vs-Glide**:
+   - Never bob birds in place or use flat rigid circles. Sample `p0 = path(t)`, `p1 = path(t+dt)`, `p2 = path(t+2*dt)` along sweeping 3D coastal S-curves & tilted figure-8 thermals.
+   - Compute exact 3D heading/climb pitch (`fwd = normalize(p1 - p0)`) and **centripetal bank roll** (`bank = clamp(-dot(acc, right) * bankGain, -0.78, +0.78)`), constructing an orthonormal quaternion (`makeBasis(rightRolled, upRolled, -fwd)`).
+   - **Time-Lagged Cascading Lead Flock**: 7 lead birds follow the same sweeping S-curve with staggered `timeLag` & local-frame offsets so trailing birds visibly cascade through turns (`k = 7`), tracked by an **85mm air-to-air telephoto chase camera** that stretches out to a 28mm wide panorama.
+   - **Physics-Coupled Flap-vs-Glide**: Climb triggers energetic power wingbeats; dives & steep banks smoothly blend morph weights into outstretched soaring glide (`frame 3`).
 
 ---
 
