@@ -2,13 +2,15 @@
 name: cinematic-webgl-ppt
 description: >-
   Build cinematic, full-window interactive WebGL presentations as a single 100% offline HTML file —
-  in the paradigm of "The Last Boring Slide" (one Three.js WebGL canvas, scenes & choreographed beats
-  instead of static slides, pure-function scrubbable timelines, 10 GLSL/geometry transitions like
-  split-flaps / page-fold / paper-tear / portal / ink-wash, log-space camera rigs, zero-asset Web Audio
+  and optionally export them into butter-smooth 1080p MP4 Video-PPTs — in the paradigm of "The Last
+  Boring Slide" (one Three.js WebGL canvas, scenes & choreographed beats instead of static slides,
+  pure-function scrubbable timelines, 10 unique GLSL/geometry transitions like split-flaps / page-fold /
+  paper-tear / portal / ink-wash / sea-mist sweep / iris, log-space camera rigs, zero-asset Web Audio
   procedural sound synthesis, live Overview thumbnails, speaker stage directions, and URL #scene-beat
-  deep-linking). Use whenever the user asks for a "电影级 PPT", "像 The Last Boring Slide 那样的 PPT",
-  "3D 交互幻灯片", "WebGL PPT", "一镜到底代码演示", "打破传统无聊 PPT", "cinematic deck", "webgl-deck",
-  or wants a keynote/pitch talk that feels like a real-time interactive short film rather than card slides.
+  deep-linking). Use whenever the user asks for a "电影级 PPT", "视频 PPT", "像 The Last Boring Slide
+  那样的 PPT", "3D 交互幻灯片", "WebGL PPT", "一镜到底代码演示", "打破传统无聊 PPT", "导出视频 PPT",
+  "cinematic deck", "webgl-deck", or wants a keynote/pitch talk that feels like a real-time interactive
+  short film rather than card slides.
 ---
 
 # Cinematic WebGL PPT (`cinematic-webgl-ppt`)
@@ -33,12 +35,13 @@ Author presentations that feel like real-time interactive films rather than bull
 | `assets/vendor/three.min.js` | Local offline Three.js r160 runtime (MIT) | Referenced by template, inlined by bundler |
 | `references/storytelling-and-beats.md` | Narrative rules: *"Every number gets a machine"*, boring-opener hook, recurring UI motif, CJK typography | **Always read before designing scenes** |
 | `references/studio-shaders.md` | **MANDATORY visual floor**: Raymarched Emerald Ocean + Volumetric Cloud Sky, Beer-Lambert Caustics, Wet Mirror Horizon, AGX HDR Tone Mapping | **Always read when rendering water, sky, glass, or terrain (NEVER use bare `Math.sin` `PlaneGeometry`!)** |
-| `references/indie-3d-noomo-techniques.md` | **V8 Independent-Site Craft**: Noomo GPU ping-pong mouse ripple shader, iridescent palette, Blender/Plasticity/Spline→`gltfpack` toolchain, Two-Tier sculpted hero birds + 28k pinpoint SDF flock, Near-Far Dolly-Zoom FOV stretch (`24°→54°`), photorealistic Tyndall laser bench | **Read when building interactive shaders, sculpted 3D organic heroes, optical lasers, or dramatic near-far camera reveals** |
-| `references/methodology-and-backtest.md` | **6-Stage Craft Loop & V0→V8 Backtest Ledger**: End-to-end iterative refinement, visual QA checklist, and documented pitfall fixes | **Read before planning or auditing a flagship deck** |
-| `references/transitions-and-audio.md` | Semantic catalog of 10 transitions + custom GLSL shader guide + modal/SVF sound synthesis | Read when choosing transitions or adding custom SFX |
+| `references/indie-3d-noomo-techniques.md` | **V14 Independent-Site & Stylized Craft**: Noomo GPU ping-pong mouse ripple shader, iridescent palette, **V14 Avian Uncanny-Valley Rule (Museum-Grade Japanese Washi Origami Cranes + Frenet-Serret Aerodynamic Banking + 28k Pinpoint SDF Flock)**, Near-Far Dolly-Zoom FOV stretch (`24°→54°`), photorealistic Tyndall laser bench, 3-Act Musical Pacing Matrix | **Read when building interactive shaders, stylized 3D flying heroes, optical lasers, or dramatic near-far camera reveals** |
+| `references/methodology-and-backtest.md` | **6-Stage Craft Loop & V0→V14 Backtest Ledger**: End-to-end iterative refinement, Autonomous 10-Scene Blind Visual Audit Checklist, and documented V0→V14 pitfall fixes | **Read before planning or auditing a flagship deck** |
+| `references/transitions-and-audio.md` | Semantic catalog of 10 unique transitions + Zero-Repeat Pacing Table + custom GLSL shader guide + modal/SVF sound synthesis | Read when choosing transitions or adding custom SFX |
 | `references/scene-recipes.md` | Tested Three.js pure-function recipes: Log-Space Dominoes, Swarm `InstancedMesh`, Rising Sea, Draggable Split, World-Pinned Labels | Read when writing 3D scenes |
 | `scripts/bundle-offline.py` | Bundles HTML + local CSS/JS/`three.min.js`/images into one standalone offline `.html` | Run to produce final deliverable |
-| `scripts/verify-deck.mjs` | Zero-dependency Node + Headless Chrome CDP verifier: checks 0 JS/WebGL errors & renders PNGs of every scene | **Always run before delivering to user** |
+| `scripts/verify-deck.mjs` | Zero-dependency Node + Headless Chrome CDP verifier: checks 0 JS/WebGL errors & renders 1080p PNGs of every scene | **Always run before delivering to user** |
+| `scripts/export-video.mjs` | **V14 Video-PPT Exporter**: Zero-dependency Headless Chrome deterministic frame-stepper piped directly into `ffmpeg` -> lossless-paced 1080p 30/60fps H.264 `.mp4` with zero dropped frames | Run whenever user wants a shareable MP4 Video-PPT from any deck |
 
 ---
 
@@ -99,12 +102,13 @@ Read [references/scene-recipes.md](./references/scene-recipes.md). Every scene i
   - Architectural props (observatories, lighthouses, museum galleries) must use 100+ structural 3D parts (corrugated steel/ashlar masonry `1024px` `map+bump+roughness` PBR, structural corner columns, individual beveled deck planks, dual-rail industrial handrails, recessed multi-pane windows with warm interior silhouettes & frost corners, triangular steel lattice towers, grouted stone tiles).
   - Living flocks & abyssal creatures must avoid boxy ribbon edges and solid core spheres: use **Box-Muller Gaussian silk-veil distribution** + 3D curl billowing + 2-joint wingtip phase lag + foreground parallax birds for flocks; use **anatomical 4-clover horseshoe Fresnel gonads** + 16 radial gastrovascular canals + out-of-phase jet contraction + ruffled oral curtains & 38 nematocyst filaments for medusae.
   - Pair adjacent scenes with **bespoke physical GLSL transitions** (`portal-out` vortex warp, `tear` 1200°C molten crust fissure, `sweep` turbulent sea-spray mist, `line` Cauchy rainbow prism curtain, `fold` 3D origami rim-lit hinge) + contrasting camera rhythms (macro dial inspect ↔ wide sweep, high overview ↔ low mirror-pool skim).
-  - **V8–V9 Independent-Site, Optical Laser & Embedded Studio GLB Standard (`references/indie-3d-noomo-techniques.md`)**:
+  - **V10–V14 Geological, Avian Origami, Pacing & Blind-Audit Standard (`references/indie-3d-noomo-techniques.md`)**:
     - Place high-contrast darkroom spectacles (like the photorealistic **Tyndall coherent laser + 6-point optical diffraction flares + Fraunhofer absorption bench**) right after an austere flat Scene 1 opener for maximal before/after shock.
     - Add a **Noomo-inspired GPU ping-pong wave-field pointer ripple shader** in the compositor (`?headless=1` clean bypass for 1080p QA).
-    - **NEVER hand-code organic foreground birds/creatures with `CAD.lathe` (looks like a plastic goose!) and NEVER render mid-distance flocks as paper confetti**: embed a real MIT studio-sculpted morph-target `.glb` (`assets/vendor/Stork.glb`, 76.8 KB) via a zero-dependency Base64 GLB morph parser, spawn **24–36 shrunk varied-scale (`0.21x..0.56x`), asynchronous-frequency (`0.72x..1.48x`), staggered-phase sculpted GLB birds** with `iridescence: 0.92`, backed by **28,000 distant pinpoint anti-aliased curved V-wing SDF `THREE.Points`** (using explicit `aIdx`, not `gl_VertexID`).
+    - **Avoid Uncanny-Valley Pseudo-Realistic Animals in Single-File WebGL (V14 Golden Rule)**: Hand-coded `CAD.lathe` birds look like plastic geese ("大鹅"), raw 2011 low-poly `.glb` storks show blocky creases & dangling stick legs, and leg-removed Sub-D smooth white birds look like legless roast ducks ("烤鸭") up close! Instead, embrace **Museum-Grade Stylized Japanese Washi Origami Cranes (`createOrigamiCrane`)** — crisp flat-faceted traditional *Orizuru* multi-fold geometry, fine golden crease edges (`EdgesGeometry`), Echizen handmade washi cotton-fiber grain + sunlit backlit paper translucency, curated 4-color washi palette, articulated 2-panel creased wings — flying along **true 3D Frenet-Serret aerodynamic banking & soaring trajectories** (`bank = clamp(-dot(acc, right) * gain, -0.78, 0.78)`), backed by **28,000 distant pinpoint anti-aliased curved V-wing SDF `THREE.Points`** (using explicit `aIdx`, not `gl_VertexID`). Zero external `.glb` bloat, zero uncanny valley, and strong poetic echo of paper/slides!
+    - **3-Act Musical Pacing & 10 Unique Semantic Transitions**: Never repeat the same `enterWith` across consecutive scenes (for a 10-scene flagship deck, assign 10 distinct semantic transitions: e.g. `fade → flaps → line → iris → wash → sweep → portal-in → tear → fold → portal-out`). Sculpt a brisk ~90s 3-Act rhythm (Act I Hook & Wonder `2.0–3.2s` beats → Act II Cosmic/Deep Expansion `2.8–4.2s` → Act III Climax & Quiet Finale `2.6–3.4s`) instead of sluggish 8-second dead pauses.
     - Pair telephoto macro beats with wide panoramas using true **Near-Far Dolly-Zoom Stretch** (`camera.fov` `24° → 54°` synchronized with distance pullback).
-  - **Full 6-Stage Craft Loop & V0→V9 Backtest Checklist**: Read `references/methodology-and-backtest.md` before building or iterating any deck!
+  - **Full 6-Stage Craft Loop & V0→V14 Backtest Checklist**: Read `references/methodology-and-backtest.md` before building or iterating any deck!
 - **Sound triggers**: Fire `ctx.sfx(name, opts)` only on threshold crossings guarded by `if (s.dt > 0 && ...)`, never on `setTimeout`.
 
 ### Step 5: Bundle into a Standalone Offline Single-File HTML
@@ -114,13 +118,23 @@ python3 /Users/chunxiangzhao/.agents/skills/cinematic-webgl-ppt/scripts/bundle-o
   -o /path/to/Final-Presentation.html
 ```
 
-### Step 6: Verify with Headless Chrome & Inspect Screenshots
+### Step 6: Autonomous 10-Scene Blind Visual Audit (`verify-deck.mjs`)
 ```bash
 node /Users/chunxiangzhao/.agents/skills/cinematic-webgl-ppt/scripts/verify-deck.mjs \
   /path/to/Final-Presentation.html \
   /tmp/deck-verify-shots
 ```
-- Confirm **0 JS exceptions, 0 WebGL shader errors**, and visually inspect key PNG frames with `read_file` to verify text contrast, framing, and 3D scale legibility.
+- Confirm **0 JS exceptions, 0 WebGL shader errors**, and **autonomously inspect ALL captured 1080p PNGs** (plus `99-overview-grid.png`) with `read_file` BEFORE showing the user. Check explicitly for: blown-out highlights on dials/lava, clipped bolts/frames, uncanny-valley close-ups, flat horizon strips, caption legibility over bright highlights, and visual cohesion across the overview grid. Fix any defect immediately and re-verify.
+
+### Step 6b (Optional): Export a Butter-Smooth 1080p MP4 Video-PPT (`export-video.mjs`)
+When the user wants a shareable video version of the WebGL PPT (for WeChat, Bilibili, Keynote embed, or async review):
+```bash
+node /Users/chunxiangzhao/.agents/skills/cinematic-webgl-ppt/scripts/export-video.mjs \
+  /path/to/Final-Presentation.html \
+  /path/to/Final-Presentation.mp4 \
+  --fps 30 --lang zh --hold-scale 0.85
+```
+- Deterministically steps `window.__deck.step(0)` frame-by-frame via Headless Chrome CDP and pipes raw PNG frames directly into `ffmpeg` (`libx264`, `yuv420p`, `crf 18`, `+faststart`) — **zero dropped frames even on heavy 3D shaders**, auto-hides presenter HUD by default (`--show-hud` to keep it), and supports partial scene ranges (`--start 1 --end 3`).
 
 ### Step 7: Reveal Deliverable in Finder (macOS Rule)
-Once verified clean, run `open -R "/path/to/Final-Presentation.html"` on the main output HTML file before concluding your response.
+Once verified clean, run `open -R "/path/to/Final-Presentation.html"` ONCE on the main output file right before concluding your response.

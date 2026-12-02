@@ -1,4 +1,4 @@
-# Independent-Site 3D Craft, Noomo Shaders, Modeling Toolchain & Dolly-Zoom Stretch (V8 Standard)
+# Independent-Site 3D Craft, Noomo Shaders, Origami Avian Standard & Pacing Grammar (V14 Standard)
 
 Reference benchmark: **Noomo Agency — *The Power of Storytelling*** (`storytelling.noomoagency.com`, Awwwards *Mouse Interaction Shader* & SOTD) combined with optical-lab darkroom photography and BBC-grade wildlife composition.
 
@@ -47,34 +47,33 @@ Top Awwwards / FWA 3D storytelling sites (Noomo, Active Theory, Lusion, Igloo) d
    - `gltf-transform optimize in.glb out.glb --compress meshopt --texture-compress webp` (or `gltfpack -i in.glb -o out.glb -cc -tc` for Draco/Meshopt + KTX2 BasisU GPU textures).
    - Target budget: **< 3–5 MB total compressed GLBs**, `< 100k` triangles per hero scene, `InstancedMesh` for crowds.
 
-### Path B: 100% Single-File Offline HTML with Loop-Subdivided Morph-Target GLB & Aerodynamic Flight (`cinematic-webgl-ppt` V12 Standard!)
-**HARD LESSONS LEARNED (V8→V12 Backtest)**:
-- NEVER hand-code organic birds with `CAD.lathe` (looks like a comical plastic goose "大鹅").
-- NEVER ship raw low-poly 2011 `Stork.glb` unmodified up close (faceted 542-tri creases + dangling stick legs) and NEVER let foreground birds bob stationary in place!
+### Path B: 100% Single-File Offline HTML — Museum-Grade Stylized Origami Craft + Frenet-Serret Flight (`cinematic-webgl-ppt` V14 Standard!)
+**HARD EMPIRICAL LESSONS LEARNED (V7 → V14 Avian Uncanny-Valley Backtest)**:
+- **V7 Failure**: 18,000 flat 8-triangle wedges at mid-distance read as jagged black paper confetti.
+- **V8 Failure**: Hand-coding organic foreground birds with `CAD.lathe` looks like a chubby plastic white goose ("大鹅").
+- **V9 Failure**: Raw 2011 `Stork.glb` (542 tris) shows coarse low-poly facets & stiff dangling stick legs up close.
+- **V12 Failure**: Leg-removed Loop-Subdivided smooth white `Stork.glb` looks like a smooth legless white roast duck ("烤鸭") at telephoto close-up!
 
-**V12 Studio-Grade Pipeline (Only ~110 KB Single-File Offline!)**:
-1. **Surgical Anatomy + Vertex Welding + 1-Level Loop Subdivision Across ALL 13 Morph Frames (`01b-bird-glb.js`)**:
-   - Remove unwanted disconnected stick-leg components (`zMin < -70`), refine aerodynamic seabird/shearwater neck & fanned tail proportions, weld duplicate seam vertices, and apply **Loop Subdivision Surface** simultaneously across all 13 Blender morph frames (`542 → 1,744` silky-smooth curved organic triangles, Int16 quantized + Base64 embedded = `109.9 KB`).
-   - Add per-pixel feather-barbule micro-striations + golden backlit sunset wing translucency (`onBeforeCompile`) on top of `MeshPhysicalMaterial({ vertexColors: true, iridescence: 0.88 })`.
+**V14 Gold-Standard Winner (0 KB External GLB Bloat + Zero Uncanny Valley + Deep Poetic Resonance!)**:
+1. **Museum-Grade Japanese Washi Origami Cranes (`createOrigamiCrane`, Traditional *Orizuru*)**:
+   - In stylized WebGL storytelling (especially decks about breaking free from flat paper/spreadsheets), **razor-crisp architectural origami folds beat pseudo-realistic procedural animals every time**!
+   - Build a true multi-fold 3D diamond fuselage, upturned triangular neck + folded head/beak, angled diamond tail, and **articulated 2-panel creased wings** (inner wing root + outer folded tip flapping with physical phase lag) using crisp flat-faceted geometry (`computeVertexNormals()` on non-indexed triangles) accented by subtle golden crease-edge lines (`EdgesGeometry`).
+   - Material: handmade Echizen Washi cotton-fiber procedural `bumpMap` + `roughnessMap`, warm sunlit backlit paper translucency (`onBeforeCompile` thin-sheet SSS), and a curated 4-color washi palette (Ivory `#f7f0e2`, Noomo Wisteria `#dcdcf8`, Aizome Indigo `#456296`, Cinnabar Vermilion `#c94a36`).
 2. **True 3D Frenet-Serret Aerodynamic Flight Trajectories + Physics-Coupled Flap-vs-Glide**:
    - Never bob birds in place or use flat rigid circles. Sample `p0 = path(t)`, `p1 = path(t+dt)`, `p2 = path(t+2*dt)` along sweeping 3D coastal S-curves & tilted figure-8 thermals.
    - Compute exact 3D heading/climb pitch (`fwd = normalize(p1 - p0)`) and **centripetal bank roll** (`bank = clamp(-dot(acc, right) * bankGain, -0.78, +0.78)`), constructing an orthonormal quaternion (`makeBasis(rightRolled, upRolled, -fwd)`).
-   - **Time-Lagged Cascading Lead Flock**: 7 lead birds follow the same sweeping S-curve with staggered `timeLag` & local-frame offsets so trailing birds visibly cascade through turns (`k = 7`), tracked by an **85mm air-to-air telephoto chase camera** that stretches out to a 28mm wide panorama.
-   - **Physics-Coupled Flap-vs-Glide**: Climb triggers energetic power wingbeats; dives & steep banks smoothly blend morph weights into outstretched soaring glide (`frame 3`).
+   - **Time-Lagged Cascading Lead Flock**: 7 hero origami cranes follow the same sweeping S-curve with staggered `timeLag` & local-frame offsets so trailing cranes visibly cascade through turns (`k = 7`), tracked by an **85mm air-to-air telephoto chase camera** that stretches out to a 28mm wide panorama.
+   - **Physics-Coupled Flap-vs-Glide**: Climb triggers energetic creased-wing beats; dives & steep banks smoothly unfold into majestic soaring glide.
 
 ---
 
-## 4. Two-Tier Photorealistic Crowd Architecture (Fixing Both "Paper Confetti" & "Plastic Goose" Failure Modes)
+## 4. Two-Tier Stylized-Hero + Atmospheric-Swarm Crowd Architecture (V14 Standard)
 
-- **Failure Mode 1 (V7 Backtest)**: Rendering 18,000 flat 8-triangle wedges at mid-distance makes birds read as jagged black paper confetti.
-- **Failure Mode 2 (V8 Backtest)**: Hand-coding foreground hero birds with `CAD.lathe` + procedural wings makes close-up birds look like comical plastic geese ("大鹅").
-
-**V9 Gold-Standard Two-Tier Fix**:
-1. **Tier 1 — 32 Real Studio-Sculpted Morph-Target GLB Birds (`Stork.glb`, 7 Lead + 25 Coastal)**: Real Blender sculpted anatomy, obsidian primary wingtips, Noomo `iridescence: 0.92` pearlescent sheen, **shrunk to realistic scales (`0.21x .. 0.56x`)** with **asynchronous frequencies (`0.72x .. 1.48x`) and staggered animation phases**.
+1. **Tier 1 — 32 Museum-Grade Washi Origami Cranes (7 Lead + 25 Coastal)**: Crisp architectural paper folds, golden crease highlights, 4-color artisanal washi palette, varied scales (`0.42× .. 1.05×`), asynchronous flap frequencies (`0.72× .. 1.48×`), staggered phases, and true Frenet-Serret aerodynamic banking.
 2. **Tier 2 — Distant Atmospheric Pinpoint Murmuration (`28,000` `THREE.Points`)**:
    - **Never use `gl_VertexID` in WebGL1/default `ShaderMaterial`** — pass an explicit `aIdx` `BufferAttribute`.
    - Render each distant bird in `fragmentShader` using an **analytical anti-aliased curved V-wing bird-silhouette SDF** (`wingArch = -0.16 + vFlap * 0.36 * pow(abs(p.x), 1.15) - 0.24 * p.x * p.x`), sized `3.6–11.2 px` across two intertwined Box-Muller Gaussian sky ribbons.
-   - Result: real studio-sculpted foreground/mid-ground birds seamlessly dissolving into silky BBC-wildlife smoke-like murmuration waves!
+   - Result: tactile sunlit origami paper cranes soaring right past the telephoto lens, seamlessly dissolving into silky BBC-wildlife atmospheric murmuration ribbons in the distance!
 
 ---
 
@@ -97,3 +96,18 @@ To create dramatic spatial decompression between Beat 0 and Beat 1 (as seen on N
   4. **36 Crisp Chromatic Laser Shafts Terminating Flush**: Match wavelength direction (`400 nm` Violet top → `700 nm` Red bottom) cleanly to the curved Fraunhofer porcelain screen and apply `smoothstep(1.0, 0.90, vUv.x)` so beams land flush without overhanging the screen edge.
   5. **450 Darkroom Tyndall Dust Motes (`THREE.Points`)**: Analytically lit **only** when their drifting 3D position falls inside the incident laser cylinder or diverging spectral fan.
   6. **Fraunhofer Dark Absorption Lines (`C/D/E/F/G`) + Live Bounce `PointLight`**: Paint real dark spectral lines onto the curved porcelain detector canvas and tint the brass Zeiss goniometer below with live spectral bounce light.
+
+---
+
+## 7. Three-Act Musical Pacing & 10-Unique-Transition Discipline (V14 Standard)
+
+Never let an autoplay presentation drag with uniform 5–8s holds or repeat the same transition shader back-to-back. Choreograph the whole deck like a **~90-second 3-act film score**:
+
+| Act | Scenes | Musical Tempo (`dur` / `hold`) | Semantic `enterWith` Progression (Zero Repeats!) | Visual Rhythm |
+| :--- | :--- | :--- | :--- | :--- |
+| **Act I: Hook & Optical Shock** | #1 → #3 | Brisk & crisp (`2.0–3.2s` / `2.2–3.0s`) | `fade` → `flaps` → `line` | Sterile 2D sheet → darkroom laser spectrum → serene brass gallery mirror pool |
+| **Act II: Scale, Sky & Deep Sea** | #4 → #7 | Breathing expansion (`2.8–4.2s` / `2.6–3.4s`) | `iris` → `wash` → `sweep` → `portal-in` | Black-hole pocket chronometers → arctic fjord aurora → sunlit coastal origami flock → 3,800 m bathyscaphe abyss |
+| **Act III: Climax, Comparison & Quiet Finale** | #8 → #10 | Punchy climax → lingering quiet (`2.6–3.6s` / `2.8–3.8s`) | `tear` → `fold` → `portal-out` | 1,200°C basalt canyon fissure → live dual-world split lens → quiet sunlit water-ripple notebook |
+
+- **Rule of Zero Adjacent/Global Transition Duplicates**: Every scene entry in a 10-scene deck uses a **distinct physical GLSL transition** matched directly to its narrative shift (`tear` for lava fault, `sweep` for sea mist, `line` for optical laser, `fold` for dual-world paper fold, `portal-in` for bathyscaphe porthole plunge).
+- **Video-PPT Ready**: Pair this brisk 3-act beat table directly with `scripts/export-video.mjs` (`--fps 30 --hold-scale 0.85`) to export a tight, watchable ~75–90s 1080p MP4 keynote reel with zero dull dead air.

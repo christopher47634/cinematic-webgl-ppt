@@ -15,7 +15,13 @@ Every transition in `engine-template.html` renders **both** the outgoing scene (
 | `slam` | Fragment + Shake | Incoming scene drops from `2.6×` scale onto `A` with decaying camera shake | Hard reality check, sudden compression (`#calendar`) |
 | `daybreak` | Luminance Flood | Warm golden light rising through `(1 - y) + (1 - luma(A)) + fbm` | Optimism, illumination, cosmic expansion |
 | `line` | Laser Scan | Vertical scanning horizon with subtle sine string vibration | Precision geometry, measurement, alignment (`#aim`) |
-| `tear` | Fibrous Rip | Outgoing frame splits down a jagged FBM paper tear, swinging apart with drop shadows | Forking into two futures or breaking an assumption (`#futures`) |
+| `tear` | Fibrous / Lava Rip | Outgoing frame splits down a jagged FBM tear (or 1,200°C molten crust fissure) swinging apart with drop shadows | Forking into two futures, tectonic fault rupture (`#fault`) |
+| `sweep` | Turbulent Mist | Diagonal FBM wind-blown sea-spray & sunlit mist curtain wiping cleanly across worlds | Entering open sea/coastal wind worlds (`#murmuration`) |
+| `iris` | 8-Blade Brass Shutter | Mechanical 8-blade brass camera aperture opening/closing radially | Entering precision horological, optical, or gravitational instrument scenes (`#blackhole`) |
+
+### Zero-Repeat 10-Scene Transition Rule (V14)
+In a 10-scene flagship deck, **never reuse the same `enterWith` on consecutive scenes** (and aim for **10 distinct transitions across 10 scenes**):
+`fade` → `flaps` → `line` → `iris` → `wash` → `sweep` → `portal-in` → `tear` → `fold` → `portal-out`.
 
 ### Writing a Custom Transition
 Add an entry to `buildTransitions(THREE, renderer)`:
