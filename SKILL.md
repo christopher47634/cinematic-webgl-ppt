@@ -4,7 +4,7 @@ description: >-
   Build cinematic, full-window interactive WebGL presentations as a single 100% offline HTML file —
   and optionally export them into butter-smooth 1080p MP4 Video-PPTs — in the paradigm of "The Last
   Boring Slide" (one Three.js WebGL canvas, scenes & choreographed beats instead of static slides,
-  pure-function scrubbable timelines, 10 unique GLSL/geometry transitions like split-flaps / page-fold /
+  pure-function scrubbable timelines, 12 unique GLSL/geometry transitions like split-flaps / page-fold /
   paper-tear / portal / ink-wash / sea-mist sweep / iris, log-space camera rigs, zero-asset Web Audio
   procedural sound synthesis, live Overview thumbnails, speaker stage directions, and URL #scene-beat
   deep-linking). Use whenever the user asks for a "电影级 PPT", "视频 PPT", "像 The Last Boring Slide
@@ -19,7 +19,7 @@ Author presentations that feel like real-time interactive films rather than bull
 - **One full-window picture**: a single `<canvas id="stage">` rendered in Three.js + crisp 1920×1080 virtual stage typography, with all presenter chrome hidden until summoned.
 - **Scenes & Beats, not pages & builds**: each scene is one physical place carrying one idea; each click/keypress advances one choreographed **beat** (`dur` seconds).
 - **Pure-function `update(s)`**: every frame is a deterministic function of beat progress `s` — giving reverse transitions (`←`), URL `#scene-beat` deep-links, Overview thumbnail baking, and headless verification for free.
-- **Dual-RenderTarget Shader Transitions**: outgoing (`rtA`) and incoming (`rtB`) 3D worlds keep animating live while 10 GLSL/geometry transitions (`flaps`, `fold`, `tear`, `slam`, `portal-in`, `portal-out`, `wash`, `daybreak`, `line`, `fade`) blend them.
+- **Dual-RenderTarget Shader Transitions**: outgoing (`rtA`) and incoming (`rtB`) 3D worlds keep animating live while 12 GLSL/geometry transitions (`flaps`, `fold`, `tear`, `slam`, `portal-in`, `portal-out`, `wash`, `daybreak`, `line`, `fade`, `iris`, `sweep`) blend them.
 - **Zero-File Procedural Web Audio**: modal resonators + trapezoidal SVF noise synthesis score every transition, keystroke, selection chime, and physical impact without external `.mp3` files.
 - **100% Single-File Offline Delivery**: `scripts/bundle-offline.py` inlines local `three.min.js`, CSS, JS, and images into one standalone `.html` file (~850 KB).
 
@@ -31,13 +31,13 @@ Author presentations that feel like real-time interactive films rather than bull
 
 | Path | Purpose | When to Read / Run |
 | :--- | :--- | :--- |
-| `assets/engine-template.html` | Complete working engine + 10 transitions + procedural Web Audio + UI chrome + 3 starter scenes | Copy as starting point for every new deck |
+| `assets/engine-template.html` | Complete working engine + 12 transitions + procedural Web Audio + UI chrome + 3 starter scenes | Copy as starting point for every new deck |
 | `assets/vendor/three.min.js` | Local offline Three.js r160 runtime (MIT) | Referenced by template, inlined by bundler |
 | `references/storytelling-and-beats.md` | Narrative rules: *"Every number gets a machine"*, boring-opener hook, recurring UI motif, CJK typography | **Always read before designing scenes** |
 | `references/studio-shaders.md` | **MANDATORY visual floor**: Raymarched Emerald Ocean + Volumetric Cloud Sky, Beer-Lambert Caustics, Wet Mirror Horizon, AGX HDR Tone Mapping | **Always read when rendering water, sky, glass, or terrain (NEVER use bare `Math.sin` `PlaneGeometry`!)** |
 | `references/indie-3d-noomo-techniques.md` | **V14 Independent-Site & Stylized Craft**: Noomo GPU ping-pong mouse ripple shader, iridescent palette, **V14 Avian Uncanny-Valley Rule (Museum-Grade Japanese Washi Origami Cranes + Frenet-Serret Aerodynamic Banking + 28k Pinpoint SDF Flock)**, Near-Far Dolly-Zoom FOV stretch (`24°→54°`), photorealistic Tyndall laser bench, 3-Act Musical Pacing Matrix | **Read when building interactive shaders, stylized 3D flying heroes, optical lasers, or dramatic near-far camera reveals** |
 | `references/methodology-and-backtest.md` | **6-Stage Craft Loop & V0→V14 Backtest Ledger**: End-to-end iterative refinement, Autonomous 10-Scene Blind Visual Audit Checklist, and documented V0→V14 pitfall fixes | **Read before planning or auditing a flagship deck** |
-| `references/transitions-and-audio.md` | Semantic catalog of 10 unique transitions + Zero-Repeat Pacing Table + custom GLSL shader guide + modal/SVF sound synthesis | Read when choosing transitions or adding custom SFX |
+| `references/transitions-and-audio.md` | Semantic catalog of 12 unique transitions + Zero-Repeat Pacing Table + custom GLSL shader guide + modal/SVF sound synthesis | Read when choosing transitions or adding custom SFX |
 | `references/scene-recipes.md` | Tested Three.js pure-function recipes: Log-Space Dominoes, Swarm `InstancedMesh`, Rising Sea, Draggable Split, World-Pinned Labels | Read when writing 3D scenes |
 | `scripts/bundle-offline.py` | Bundles HTML + local CSS/JS/`three.min.js`/images into one standalone offline `.html` | Run to produce final deliverable |
 | `scripts/verify-deck.mjs` | Zero-dependency Node + Headless Chrome CDP verifier: checks 0 JS/WebGL errors & renders 1080p PNGs of every scene | **Always run before delivering to user** |
@@ -63,7 +63,7 @@ Read [references/storytelling-and-beats.md](./references/storytelling-and-beats.
    - Keep on-screen words sparse: **one spoken sentence-case headline (≤ 2 lines) per beat**, plus an honest source/caveat footnote (`"Source: ..."`, `"One modelled run"`). Put detailed explanations and stage cues (`"(Pause 3s. Let the counter run.)"`) inside `notes`.
 
 ### Step 3: Scaffold from `assets/engine-template.html`
-Copy `assets/engine-template.html` into a working scratch folder (or modular `style.css` + `scenes.js` + `index.src.html` pointing to `/Users/chunxiangzhao/.agents/skills/cinematic-webgl-ppt/assets/vendor/three.min.js`).
+Copy `assets/engine-template.html` into a working scratch folder (or modular `style.css` + `scenes.js` + `index.src.html` pointing to `assets/vendor/three.min.js`).
 Keep the engine, transition passes, post-processing pass, and UI controller intact; author your scenes in `window.DECK_SCENES = [...]`.
 
 ### Step 4: Write Pure-Function Scenes (`update(s)`)
@@ -106,21 +106,21 @@ Read [references/scene-recipes.md](./references/scene-recipes.md). Every scene i
     - Place high-contrast darkroom spectacles (like the photorealistic **Tyndall coherent laser + 6-point optical diffraction flares + Fraunhofer absorption bench**) right after an austere flat Scene 1 opener for maximal before/after shock.
     - Add a **Noomo-inspired GPU ping-pong wave-field pointer ripple shader** in the compositor (`?headless=1` clean bypass for 1080p QA).
     - **Avoid Uncanny-Valley Pseudo-Realistic Animals in Single-File WebGL (V14 Golden Rule)**: Hand-coded `CAD.lathe` birds look like plastic geese ("大鹅"), raw 2011 low-poly `.glb` storks show blocky creases & dangling stick legs, and leg-removed Sub-D smooth white birds look like legless roast ducks ("烤鸭") up close! Instead, embrace **Museum-Grade Stylized Japanese Washi Origami Cranes (`createOrigamiCrane`)** — crisp flat-faceted traditional *Orizuru* multi-fold geometry, fine golden crease edges (`EdgesGeometry`), Echizen handmade washi cotton-fiber grain + sunlit backlit paper translucency, curated 4-color washi palette, articulated 2-panel creased wings — flying along **true 3D Frenet-Serret aerodynamic banking & soaring trajectories** (`bank = clamp(-dot(acc, right) * gain, -0.78, 0.78)`), backed by **28,000 distant pinpoint anti-aliased curved V-wing SDF `THREE.Points`** (using explicit `aIdx`, not `gl_VertexID`). Zero external `.glb` bloat, zero uncanny valley, and strong poetic echo of paper/slides!
-    - **3-Act Musical Pacing & 10 Unique Semantic Transitions**: Never repeat the same `enterWith` across consecutive scenes (for a 10-scene flagship deck, assign 10 distinct semantic transitions: e.g. `fade → flaps → line → iris → wash → sweep → portal-in → tear → fold → portal-out`). Sculpt a brisk ~90s 3-Act rhythm (Act I Hook & Wonder `2.0–3.2s` beats → Act II Cosmic/Deep Expansion `2.8–4.2s` → Act III Climax & Quiet Finale `2.6–3.4s`) instead of sluggish 8-second dead pauses.
+    - **3-Act Musical Pacing & 12 Unique Semantic Transitions**: Never repeat the same `enterWith` across consecutive scenes (for a 10-scene flagship deck, assign 10 distinct semantic transitions: e.g. `fade → flaps → line → iris → wash → sweep → portal-in → tear → fold → portal-out`). Sculpt a brisk ~90s 3-Act rhythm (Act I Hook & Wonder `2.0–3.2s` beats → Act II Cosmic/Deep Expansion `2.8–4.2s` → Act III Climax & Quiet Finale `2.6–3.4s`) instead of sluggish 8-second dead pauses.
     - Pair telephoto macro beats with wide panoramas using true **Near-Far Dolly-Zoom Stretch** (`camera.fov` `24° → 54°` synchronized with distance pullback).
   - **Full 6-Stage Craft Loop & V0→V14 Backtest Checklist**: Read `references/methodology-and-backtest.md` before building or iterating any deck!
 - **Sound triggers**: Fire `ctx.sfx(name, opts)` only on threshold crossings guarded by `if (s.dt > 0 && ...)`, never on `setTimeout`.
 
 ### Step 5: Bundle into a Standalone Offline Single-File HTML
 ```bash
-python3 /Users/chunxiangzhao/.agents/skills/cinematic-webgl-ppt/scripts/bundle-offline.py \
+python3 scripts/bundle-offline.py \
   /path/to/index.src.html \
   -o /path/to/Final-Presentation.html
 ```
 
 ### Step 6: Autonomous 10-Scene Blind Visual Audit (`verify-deck.mjs`)
 ```bash
-node /Users/chunxiangzhao/.agents/skills/cinematic-webgl-ppt/scripts/verify-deck.mjs \
+node scripts/verify-deck.mjs \
   /path/to/Final-Presentation.html \
   /tmp/deck-verify-shots
 ```
@@ -129,12 +129,12 @@ node /Users/chunxiangzhao/.agents/skills/cinematic-webgl-ppt/scripts/verify-deck
 ### Step 6b (Optional): Export a Butter-Smooth 1080p MP4 Video-PPT (`export-video.mjs`)
 When the user wants a shareable video version of the WebGL PPT (for WeChat, Bilibili, Keynote embed, or async review):
 ```bash
-node /Users/chunxiangzhao/.agents/skills/cinematic-webgl-ppt/scripts/export-video.mjs \
+node scripts/export-video.mjs \
   /path/to/Final-Presentation.html \
   /path/to/Final-Presentation.mp4 \
   --fps 30 --lang zh --hold-scale 0.85
 ```
 - Deterministically steps `window.__deck.step(0)` frame-by-frame via Headless Chrome CDP and pipes raw PNG frames directly into `ffmpeg` (`libx264`, `yuv420p`, `crf 18`, `+faststart`) — **zero dropped frames even on heavy 3D shaders**, auto-hides presenter HUD by default (`--show-hud` to keep it), and supports partial scene ranges (`--start 1 --end 3`).
 
-### Step 7: Reveal Deliverable in Finder (macOS Rule)
-Once verified clean, run `open -R "/path/to/Final-Presentation.html"` ONCE on the main output file right before concluding your response.
+### Step 7: Reveal Deliverable
+Once verified clean, show the user the main output file's full path, and reveal it in the file manager where the platform supports it (macOS: `open -R "<path>"`; Windows: `explorer /select,"<path>"`; Linux: open the containing folder). Do this ONCE right before concluding your response.

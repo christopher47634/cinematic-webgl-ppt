@@ -1104,9 +1104,10 @@ body.idle #director-bar {
 })();
 
 // ============================================================================
-// §2 CINEMATIC WEBGL DECK ENGINE + 10 SHADER & GEOMETRY TRANSITIONS
-// Pure-function beat state `s`, offscreen RenderTargets A & B, 10 transitions
-// (fade, portal-in, portal-out, fold, wash, flaps, slam, daybreak, line, tear),
+// §2 CINEMATIC WEBGL DECK ENGINE + 12 SHADER & GEOMETRY TRANSITIONS
+// Pure-function beat state `s`, offscreen RenderTargets A & B, 12 transitions
+// (fade, portal-in, portal-out, fold, wash, flaps, slam, daybreak, line, tear,
+// iris, sweep),
 // linear->ACES Filmic->vignette->grain->dither post pass, URL hash deep-linking
 // (#dominoes, #dominoes-2), real WebGL Overview thumbnails, and headless API.
 // ============================================================================
@@ -1209,7 +1210,7 @@ body.idle #director-bar {
   }
 
   // --------------------------------------------------------------------------
-  // 10 Transitions matching "The Last Boring Slide"
+  // 12 Transitions matching "The Last Boring Slide"
   // --------------------------------------------------------------------------
   function buildTransitions(THREE, renderer) {
     return {
@@ -1454,6 +1455,45 @@ body.idle #director-bar {
               col = mix(cA, vec3(0.95, 0.93, 0.89), fiber * step(0.01, k));
             }
             gl_FragColor = vec4(col, 1.0);
+          }
+        `, { tA: { value: null }, tB: { value: null }, p: { value: 0 } })
+      },
+
+      // Brass Aperture Iris ("iris" — 8-blade aperture opening with a brass rim)
+      "iris": {
+        dur: 1.15,
+        pass: makePass(THREE, renderer, `
+          uniform sampler2D tA, tB; uniform float p;
+          void main() {
+            vec2 d = (vUv - 0.5) * vec2(uAspect, 1.0);
+            float r = length(d), a = atan(d.y, d.x) + p * 1.15;
+            float blades = cos(a * 8.0) * 0.032 + 1.0;
+            float rad = smoothstep(0.0, 1.0, p) * 1.18;
+            float m = 1.0 - smoothstep(rad - 0.018, rad + 0.018, r * blades);
+            float brassRim = exp(-pow((r * blades - rad) / 0.012, 2.0)) * sin(3.14159 * p);
+            vec3 col = mix(texture2D(tA, vUv).rgb * (1.0 - 0.3*p), texture2D(tB, vUv).rgb, m);
+            gl_FragColor = vec4(col + vec3(1.15, 0.88, 0.42) * brassRim * 0.5, 1.0);
+          }
+        `, { tA: { value: null }, tB: { value: null }, p: { value: 0 } })
+      },
+
+      // Turbulent Sea-Spray Sweep ("sweep" — fbm-turbulent diagonal wipe with mist band)
+      "sweep": {
+        dur: 1.25,
+        pass: makePass(THREE, renderer, `
+          uniform sampler2D tA, tB; uniform float p;
+          void main() {
+            float k = smoothstep(0.0, 1.0, p);
+            float turb = fbm(vUv * vec2(6.5 * uAspect, 4.2) + vec2(-p * 2.2, p * 0.6));
+            float diag = vUv.x * 0.78 + (1.0 - vUv.y) * 0.22 + (turb - 0.5) * 0.26;
+            float pos = k * 1.48 - 0.24;
+            float band = exp(-pow((diag - pos) / 0.065, 2.0)) * sin(3.14159 * p);
+            float m = 1.0 - smoothstep(pos - 0.055, pos + 0.055, diag);
+            vec2 spray = vec2(band * 0.022, (turb - 0.5) * band * 0.015);
+            vec3 cA = texture2D(tA, clamp(vUv + spray, 0., 1.)).rgb;
+            vec3 cB = texture2D(tB, clamp(vUv - spray * 0.5, 0., 1.)).rgb;
+            vec3 mist = mix(vec3(0.18, 0.58, 0.62), vec3(1.55, 0.96, 0.45), turb) * band * 0.36;
+            gl_FragColor = vec4(mix(cA, cB, m) + mist, 1.0);
           }
         `, { tA: { value: null }, tB: { value: null }, p: { value: 0 } })
       }

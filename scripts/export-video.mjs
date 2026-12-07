@@ -30,14 +30,16 @@ import os from "node:os";
 const CHROME_PATHS = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-  "/Applications/Chromium.app/Contents/Chromium"
+  "/Applications/Chromium.app/Contents/MacOS/Chromium"
 ];
 
 function findBrowser() {
+  const envPath = process.env.CWGL_BROWSER;
+  if (envPath && fs.existsSync(envPath)) return envPath;
   for (const p of CHROME_PATHS) {
     if (fs.existsSync(p)) return p;
   }
-  throw new Error("No Chromium browser found in /Applications.");
+  throw new Error("No Chromium browser found in /Applications. Set CWGL_BROWSER to a Chrome/Edge/Chromium executable path.");
 }
 
 function findFfmpeg() {

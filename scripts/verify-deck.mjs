@@ -18,10 +18,12 @@ const CHROME_PATHS = [
 ];
 
 function findBrowser() {
+  const envPath = process.env.CWGL_BROWSER;
+  if (envPath && fs.existsSync(envPath)) return envPath;
   for (const p of CHROME_PATHS) {
     if (fs.existsSync(p)) return p;
   }
-  throw new Error("No Chromium browser found in /Applications.");
+  throw new Error("No Chromium browser found in /Applications. Set CWGL_BROWSER to a Chrome/Edge/Chromium executable path.");
 }
 
 async function main() {

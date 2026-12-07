@@ -65,7 +65,7 @@ flowchart LR
 1. 打包单文件 100% 离线 HTML（清理历史旧版，目录仅保留最终旗舰版）；
 2. **（可选）一键导出 1080p MP4 视频 PPT**：运行 `node scripts/export-video.mjs <Final.html> <Final.mp4> --fps 30 --hold-scale 0.85`，通过 Headless Chrome CDP 逐帧确定性步进（`__deck.step(0)`）直连 `ffmpeg` 编码，零丢帧导出影院级 MP4 演示短片；
 3. 同步更新任务提交包（`00-任务总指令与完整提示词.md` + `01-引擎与CAD工具库/` + `02-打包与质检脚本/` + 最新示范成品 + `.zip`）；
-4. 双向同步更新全局 Skill 至 `~/.agents/skills/`、`~/.claude/skills/`、`~/.codex/skills/`、`~/.hermes/skills/`、**百灵鸟工作台 `skills-catalogue.json`** 以及 **GitHub 仓库**；最终单次 `open -R` 在 Finder 弹出主交付文件。
+4. 将更新后的 Skill 同步到你的 agent 技能目录和 GitHub 仓库；最后向用户展示主交付文件（在文件管理器中定位，或直接给出完整路径）。
 
 ---
 

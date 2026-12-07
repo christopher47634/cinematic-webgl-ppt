@@ -1,6 +1,6 @@
 # cinematic-webgl-ppt
 
-Build cinematic, full-window interactive **WebGL2 + Three.js + GLSL** presentations as a single 100% offline HTML file — distilled from *The Last Boring Slide* and seven iterative 1080p visual backtests (**V0 → V7**).
+Build cinematic, full-window interactive **WebGL2 + Three.js + GLSL** presentations as a single 100% offline HTML file — distilled from *The Last Boring Slide* and fourteen iterative 1080p visual backtests (**V0 → V14**).
 
 ## Key Capabilities & 6-Stage Craft Methodology
 - **Stage 0 · Austere Opening Contrast**: Stark, seamless plain flat opening (`Beat 0`) shattering into deep 3D cosmic/physical space (`Beat 1`).
@@ -13,6 +13,6 @@ Build cinematic, full-window interactive **WebGL2 + Three.js + GLSL** presentati
   - **Organic Flocks & Deep-Sea Medusae**: 18,000 Box-Muller Gaussian silk-veil starlings + foreground gulls; anatomical 4-clover horseshoe Fresnel gonads + 16 radial gastrovascular canals + ruffled oral curtains & 38 glowing filaments.
 - **Stage 3 · Bespoke Physical GLSL Transitions & Kinetic Camera Rhythms**: Gravitational vortex `portal-out`, 1200°C molten crust `tear`, turbulent ocean-spray `sweep`, Cauchy rainbow prism `line`, 3D origami `fold`, 8-blade brass `iris`.
 - **Stage 4 · Automated 1080p Headless Visual Backtest (`scripts/verify-deck.mjs`)**: Zero-dependency Chrome CDP 0-error verification + full-scene + Beat 0 1080p PNG inspection loop.
-- **Stage 5 · Offline Single-File Bundler (`scripts/bundle-offline.py`)** & Multi-Agent Sync (`~/.agents`, `~/.claude`, `~/.codex`, `~/.hermes`, Songbird Workbench, GitHub).
+- **Stage 5 · Offline Single-File Bundler (`scripts/bundle-offline.py`)**: bundles the deck into a single 100% offline HTML file; install the skill into your agent's skills directory to use it.
 
 See [`SKILL.md`](./SKILL.md) and [`references/methodology-and-backtest.md`](./references/methodology-and-backtest.md) for the complete operational workflow.
