@@ -205,10 +205,23 @@ async function main() {
     const fileUrl = `file://${encodeURI(htmlPath).replace(/%2F/g, "/")}?headless=1&lang=${opts.lang}`;
     await send("Page.navigate", { url: fileUrl });
 
-    for (let attempt = 0; attempt < 90; attempt++) {
+    // CWGL_READY_TIMEOUT_MS: raise for slow software-GL machines
+    const readyDeadline = Date.now() + (parseInt(process.env.CWGL_READY_TIMEOUT_MS, 10) || 30000);
+    while (Date.now() < readyDeadline) {
       const ok = await evalJS("Boolean(window.ready && window.__deck)");
       if (ok) break;
       await new Promise((r) => setTimeout(r, 150));
+    }
+
+    const boot = await evalJS("({ ready: Boolean(window.ready && window.__deck), three: window.THREE ? window.THREE.REVISION : null, remote: [...document.scripts].map((s) => s.src).filter((u) => /^https?:/.test(u)) })");
+    console.log(boot.remote.length
+      ? `[export-video] Deck loads scripts from the network (needs internet only while it boots): ${boot.remote.join(", ")}`
+      : "[export-video] Deck is self-contained (no network scripts).");
+    if (!boot.three) {
+      throw new Error("Three.js did not load. CDN decks need internet; for offline export, bundle with a local `npm install three@0.160.0` copy (scripts/bundle-offline.py).");
+    }
+    if (!boot.ready) {
+      throw new Error("Deck did not reach window.ready state (set CWGL_READY_TIMEOUT_MS to wait longer).");
     }
 
     const totalScenes = await evalJS("window.__deck.scenes.length");

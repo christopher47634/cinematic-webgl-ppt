@@ -22,14 +22,9 @@ SOFTWARE.
 
 ---
 
-Third-party notice: this repository bundles Three.js r160
-(assets/vendor/three.min.js), Copyright © 2010-2023 three.js authors,
-distributed under the MIT License.
-
-Third-party notice: this repository bundles the 3D model Stork.glb
-(assets/vendor/Stork.glb), one of the three.js example models
-(github.com/mrdoob/three.js, examples/models/gltf/Stork.glb).
-Originally created by Mirada studio for the ROME project (2011).
-Copyright © three.js authors, distributed under the MIT License as part of
-the three.js repository. The file carries no embedded copyright field;
-attribution rests on its source in the three.js repository.
+Third-party notice: this repository does not include Three.js. The engine
+template and the example deck load Three.js r160 (npm package three@0.160.0)
+from the jsDelivr CDN at runtime, and scripts/bundle-offline.py inlines a copy
+the user installs locally with npm. Three.js is Copyright © 2010-2023 three.js
+authors and distributed under the MIT License; decks bundled with it carry
+that license notice inside the inlined three.min.js.

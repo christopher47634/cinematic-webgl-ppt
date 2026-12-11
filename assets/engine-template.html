@@ -653,7 +653,16 @@ body.idle #director-bar {
     <p>正在预热 WebGL 着色器…</p>
     <div class="load-bar"><i id="load-fill"></i></div>
   </div>
-  <script src="./vendor/three.min.js"></script>
+  <!-- Three.js r160 (npm three@0.160.0, MIT) from jsDelivr, pinned + SRI-checked; needs internet.
+       scripts/bundle-offline.py swaps this tag for a local `npm install three@0.160.0` copy -> fully offline file. -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" integrity="sha384-qOkzR5Ke/XkQxuGVJ9hpFEpDlcoLtWwVYhnJf06cLIZa2vaIptSqaubivErzmD5O" crossorigin="anonymous"></script>
+  <script>
+if (!window.THREE) {
+  document.querySelector("#load-screen p").textContent =
+    "Three.js r160 未能加载（需联网，或按 SKILL.md 第 5 步打包离线版） · Three.js r160 failed to load (needs internet, or bundle offline per SKILL.md Step 5)";
+  throw new Error("Three.js r160 failed to load from https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js");
+}
+  </script>
   <script>
 // ============================================================================
 // §1 PROCEDURAL WEB AUDIO ENGINE (Zero external audio files)
@@ -1365,7 +1374,8 @@ body.idle #director-bar {
             float k = smoothstep(0.0, 1.0, p);
             vec2 dir = normalize(vec2(-1.0, 0.24));
             float proj = dot(vUv - vec2(1.05, 0.0), dir);
-            float cylPos = mix(0.08, -1.65, k);
+            // Curl axis travels from just off the right edge (all tA) across the page (all tB): no hard cut.
+            float cylPos = mix(-0.25, 1.45, k);
             float R = 0.14;
             float d = proj - cylPos;
             vec3 cB = texture2D(tB, vUv).rgb;

@@ -131,17 +131,25 @@ async function main() {
     const fileUrl = `file://${encodeURI(htmlPath).replace(/%2F/g, "/")}?headless=1&thumbnails=1#dominoes`;
     await send("Page.navigate", { url: fileUrl });
 
-    // Wait for window.ready === true
-    for (let attempt = 0; attempt < 80; attempt++) {
+    // Wait for window.ready === true (CWGL_READY_TIMEOUT_MS: raise for slow software-GL machines)
+    const readyDeadline = Date.now() + (parseInt(process.env.CWGL_READY_TIMEOUT_MS, 10) || 30000);
+    while (Date.now() < readyDeadline) {
       const ok = await evalJS("Boolean(window.ready && window.__deck)");
       if (ok) break;
       await new Promise((r) => setTimeout(r, 150));
     }
 
-    const readyCheck = await evalJS("({ ready: !!window.ready, count: window.__deck ? window.__deck.scenes.length : 0, curHash: location.hash, curId: window.__deck ? window.__deck.scenes[window.__deck.sceneIdx].id : null })");
+    const readyCheck = await evalJS("({ ready: !!window.ready, three: window.THREE ? window.THREE.REVISION : null, count: window.__deck ? window.__deck.scenes.length : 0, curHash: location.hash, curId: window.__deck ? window.__deck.scenes[window.__deck.sceneIdx].id : null })");
+    const remoteScripts = await evalJS("[...document.scripts].map((s) => s.src).filter((u) => /^https?:/.test(u))");
     console.log("[verify-deck] Boot state:", readyCheck);
+    console.log(remoteScripts.length
+      ? `[verify-deck] Deck loads scripts from the network (not offline): ${remoteScripts.join(", ")}`
+      : "[verify-deck] Deck is self-contained (no network scripts).");
+    if (!readyCheck.three) {
+      throw new Error("Three.js did not load. CDN decks need internet; for offline use, bundle with a local `npm install three@0.160.0` copy (scripts/bundle-offline.py).");
+    }
     if (!readyCheck.ready || readyCheck.count === 0) {
-      throw new Error("Deck did not reach window.ready state.");
+      throw new Error("Deck did not reach window.ready state (set CWGL_READY_TIMEOUT_MS to wait longer).");
     }
 
     const sceneMeta = await evalJS("window.__deck.scenes.map((s, i) => ({ idx: i, id: s.id, beats: s.beats.length }))");
